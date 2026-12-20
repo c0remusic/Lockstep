@@ -4,7 +4,8 @@ cmake_minimum_required(VERSION 3.15)
 # .scratch/elektron-drums-v1), is the host's, the bundle's file name and the data folder's; the VST3 class stays the one
 # PLUGIN_MANUFACTURER_CODE and PLUGIN_CODE make, so that the sets saved before load it.
 set(ED_DRUMS_NAME "Lockstep")
-project(edDrumsPlugin VERSION ${CMAKE_PROJECT_VERSION})
+# Lockstep's own version, which the host shows and the releases tag (lockstep-vX.Y.Z)
+project(edDrumsPlugin VERSION 1.0.0)
 
 set(SOURCES edDrumsProcessor.cpp edDrumsProcessor.h edDrumsParameters.cpp edDrumsParameters.h edDrumsSampleFiles.cpp
 	edDrumsSampleFiles.h edDrumsSampleLibrary.cpp edDrumsSampleLibrary.h edDrumsKits.cpp edDrumsKits.h

@@ -7,15 +7,15 @@
 // A push is refused when its range holds a merge commit and no green gate ran on HEAD after it (rule 4 of the
 // global CLAUDE.md: the merged tree is a tree no gate has seen).
 //
-// Gate logs: every *.log in C:/dev/elektron/elektron-work and %TEMP%/module-gate.log, whose first line gate.ps1
-// writes as "MoDule gate <yyyy-MM-dd HH:mm:ss>, <short HEAD>". Exit 2 with the reason on stderr blocks the call.
+// Gate logs: every *.log in C:/dev/elektron/elektron-work and %TEMP%/lockstep-gate.log, whose first line gate.ps1
+// writes as "Lockstep gate <yyyy-MM-dd HH:mm:ss>, <short HEAD>". Exit 2 with the reason on stderr blocks the call.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
 const LogDirs = ['C:/dev/elektron/elektron-work'];
-const LogFiles = [path.join(os.tmpdir(), 'module-gate.log')];
+const LogFiles = [path.join(os.tmpdir(), 'lockstep-gate.log')];
 const FORBIDDEN = [
 	[/^\.scratch\/elektron-drums\/spec-v1\.md$/, 'spec-v1.md stays local'],
 	[/^\.scratch\/elektron-drums\/mockup\//, 'the v1 mockups stay local'],
@@ -69,7 +69,7 @@ process.stdin.on('end', () =>
 			let lines;
 			try { lines = fs.readFileSync(f, 'utf8').split(/\r?\n/).map(l => l.trim()).filter(Boolean); }
 			catch { continue; }
-			const m = lines.length && /^MoDule gate (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d), ([0-9a-f]+)/.exec(lines[0]);
+			const m = lines.length && /^Lockstep gate (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d), ([0-9a-f]+)/.exec(lines[0]);
 			if(!m || !head.startsWith(m[2]))
 				continue;
 			const start = new Date(m[1].replace(' ', 'T')).getTime();

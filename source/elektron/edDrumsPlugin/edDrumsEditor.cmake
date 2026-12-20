@@ -38,4 +38,11 @@ if(BUILD_TESTING)
 			ED_DRUMS_NAME="${ED_DRUMS_NAME}")
 		set_property(TARGET edDrumsPerfBench PROPERTY FOLDER "Elektron/test")
 	endif()
+
+	# By hand, not a test: the README's screenshots, each page of a new instance playing its pattern
+	add_executable(edDrumsScreenshots edDrumsScreenshots.cpp)
+	target_link_libraries(edDrumsScreenshots PRIVATE edDrumsPlugin edDrums mdProtocol juce_plugin_modules)
+	target_compile_definitions(edDrumsScreenshots PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
+		ED_DRUMS_NAME="${ED_DRUMS_NAME}")
+	set_property(TARGET edDrumsScreenshots PROPERTY FOLDER "Elektron/test")
 endif()

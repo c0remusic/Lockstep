@@ -1,13 +1,29 @@
 # Lockstep
 
-A drum instrument as a VST3: 16 Tracks, each playing one of the Elektron Machinedrum's machines or one of the
-Syntakt's, edited in one window and played from your DAW or from its own sequencer.
+A drum instrument as a VST3: 16 Tracks, each playing one of its machines, edited in one window and played from your
+DAW or from its own sequencer.
+
+![Lockstep's Track page: Track 1's voice, filter, amp, drives, sends and LFOs, its steps and the 16 Tracks](docs/images/lockstep-track.png)
+
+## Machines
+
+Every Track picks its machine from one Library, sorted by family under names of its own:
+
+- **Basic**: bare generators.
+- **Circuit**: a drum machine's analogue circuits, modelled.
+- **FM Perc**: two-operator FM.
+- **Crunch 12**: 12-bit samples.
+- **Physical**: skins, wood and metal, struck.
+- **Modern Digi**: digital drum voices, kicks to cymbals, synths and a sample player.
+- **Analog** (30 machines) and **Analog Perc** (3): classic analogue drum circuits, modelled and tuned by ear: kicks,
+  snares, rims, oscillators, metallic hats and cymbals, noise.
+- **FM Drums** (6): FM kick, snare, metal, perc and tone, and a chord of four oscillators.
+- **VA Drums** (4): virtual-analogue drum, snare, cymbal and hi-hat.
+- **Hyper FM**: an FM percussion voice with comb, bit crush, drive and filter.
+- **Sampler**: your own samples, played one-shot, on a grid, repitched, warped, sliced or stretched.
 
 ## What it does
 
-- Machinedrum machines from OS 1.63's voice code, ported to C++ without an emulator: TRX, EFM, E12, P-I, GND and the
-  ROM machines.
-- Syntakt machines rewritten for speed, each checked against an exact port of the Syntakt's code.
 - Per Track: a slot chain (two drives, before or after the filter, a band, a filter, an amp), two LFOs that follow the
   host's transport, level, velocity and fades.
 - Sends, a master section, Kits, Samples and an internal sequencer with locks.
@@ -15,6 +31,10 @@ Syntakt's, edited in one window and played from your DAW or from its own sequenc
 - A Push companion.
 
 Every Hit sounds a fixed 81 samples (1.84 ms) after its note at 44.1 kHz, with no jitter.
+
+| Pattern | Mix | Library |
+|---|---|---|
+| ![The Pattern page: 16 Tracks of steps and the step's locks](docs/images/lockstep-pattern.png) | ![The Mix page: the Tracks' levels and sends, the four send effects and the master](docs/images/lockstep-mix.png) | ![The Library page: the machines, sortable, with the Tracks that play them](docs/images/lockstep-library.png) |
 
 ## You need
 
@@ -25,7 +45,8 @@ Every Hit sounds a fixed 81 samples (1.84 ms) after its note at 44.1 kHz, with n
 
 ## Status
 
-In development. There is no release yet: build it from source.
+Version 1.0, for Windows: **[download the VST3](https://github.com/c0remusic/Lockstep/releases/latest)**, unzip it
+and put `Lockstep.vst3` in `C:\Program Files\Common Files\VST3`. Or build it from source.
 
 ## Build
 
@@ -52,5 +73,5 @@ The combined work is distributed under the GNU AGPL v3 (see [NOTICE.md](NOTICE.m
 - four voices ported from the LXR firmware (Erica Synths, GPL v3) and the Sophie percussion voice (MIT), as
   [NOTICE.md](NOTICE.md) details.
 
-Lockstep is not affiliated with Elektron, Erica Synths or The Usual Suspects. "Elektron", "Machinedrum" and "Syntakt"
-are trademarks of Elektron Music Machines MAQ AB, used only to name the hardware.
+Lockstep is not affiliated with Elektron, Erica Synths or The Usual Suspects. "Elektron" and "Machinedrum" are
+trademarks of Elektron Music Machines MAQ AB, used only to name the hardware.
