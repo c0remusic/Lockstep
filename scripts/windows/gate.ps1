@@ -1,9 +1,9 @@
-# MoDule's gate (CLAUDE.md, "Gate"): the build of the gate's targets, then ctest on them, with what a reader needs when it
+# Lockstep's gate (CLAUDE.md, "Gate"): the build of the gate's targets, then ctest on them, with what a reader needs when it
 # goes red. Run it from anywhere:
 #   powershell -ExecutionPolicy Bypass -File scripts\windows\gate.ps1 [-Log <file>]
 # Green: "GATE GREEN" on the last line and exit 0. Red: "GATE RED", exit 1, each failing test's own output in the log.
 #
-# - The display is kept awake while it runs: mdDrumsVst3HostTest captures the editor's window, which draws nothing on a
+# - The display is kept awake while it runs: edDrumsVst3HostTest captures the editor's window, which draws nothing on a
 #   display that went to sleep.
 # - The machine's load is measured before the tests and written at the top of the log: the tests that time the audio
 #   thread against a wall clock (TimingTests below) fail when other programs take the processor (Ableton Live playing,
@@ -17,10 +17,8 @@
 #   missing (the variables above, the flash image, X.20's OS) is red before the build, since a test that skips a part
 #   passes.
 param(
-    [string]$Log = (Join-Path ([System.IO.Path]::GetTempPath()) "module-gate.log"),
-    [string]$Build = "temp\cmake_vs22",
-    # Lockstep's own build, on JUCE 9 (source/CMakeLists.txt, gearmulator_LOCKSTEP): its tests, the edDrums ones, run
-    # there; configured here the first time
+    [string]$Log = (Join-Path ([System.IO.Path]::GetTempPath()) "lockstep-gate.log"),
+    # Lockstep's build, on JUCE 9 (source/CMakeLists.txt, gearmulator_LOCKSTEP), configured here the first time
     [string]$LockstepBuild = "temp\cmake_lockstep",
     [string]$SyntaktData = "C:\dev\elektron\elektron-work",
     [string]$SyntaktOs = "$env:USERPROFILE\Downloads\Syntakt OS 1.40A\Syntakt OS\Syntakt_OS1.41.syx"
@@ -31,18 +29,16 @@ Set-Location $root
 
 $targets = @(
     "mdAutomationMidiTest", "mdKitDumpFirmwareTest", "mdTrigLatencyFirmwareTest", "mdEngineFirmwareTest",
-    "mdDrumsEngineTest", "mdDrumsDeviceTest", "mdDrumsProcessorTest", "mdDrumsSkinTest", "mdDrumsScreensTest",
-    "mdDrumsBankTest", "mdDrumsHitPreviewTest", "mdDrumsFirstHitTest", "mdDrumsVst3HostTest", "mdDrumsUpdateTest",
+    "mdDrumsEngineTest", "mdDrumsDeviceTest", "mdDrumsScreensTest",
+    "mdDrumsBankTest", "mdDrumsHitPreviewTest", "mdDrumsFirstHitTest",
     "mdX20OsTest", "mdX20BuiltinsTest", "mdX20PortTest", "synthLibResamplerTimingTest", "synthLibOutputChannelsTest",
     "mdProtocolKitTest", "stEngineOracleTest", "stVoiceCpuTest", "stMainOracleTest", "stSyntaktTest", "stSyntakt16Test",
-    "stSimdTest", "stDrumsFirmwareTest", "stDrumsVst3HostTest", "mdVoicePortTest", "mdVoiceCoefficientsTest", "mdVoiceRomFiltersTest", "stFastBdModernTest", "stFastTablesTest", "stFastSdBasicTest", "stFastResampleTest", "stFastCyAlloyTest", "stFastPcCarbonTest", "stFastSdVintageTest", "stFastCpVintageTest", "stFastSyToyTest", "stFastSyBitsTest", "stFastSpTwinshotTest", "stFastSendFxTest", "stFastLanesTest", "mdFastSendsTest", "mdFastTrackFxTest", "stFastTrackTest", "edDrumsChainTest", "edDrumsEngineTest", "edDrumsLfoTest", "edDrumsHitPreviewTest", "edDrumsHandoffTest", "edDrumsSequencerTest", "edDrumsLocksTest", "edDrumsEditorTest", "edDrumsProcessorTest", "edDrumsNoFlashTest", "edDrumsVst3HostTest", "edDrumsOpenDrumTest", "sophieTest", "edDrumsSampleLibraryTest", "edDrumsSophieTest", "edDrumsAmpTest", "edDrumsTunePitchTest", "edDrumsVintageTest", "edDrumsSyntaktSlotsTest", "edDrumsRateTest", "edDrumsAnalogControlTest", "edDrumsAnalogTest", "edDrumsRytmControlTest", "edDrumsWorstKitCost", "edDrumsCyclesDistTest", "edDrumsAnalogDriveTest", "edDrumsDt2PlayerTest", "edDrumsLayerTest", "edDrumsRytmSoundTest", "edDrumsPushLinkTest", "edDrumsPushCompanionTest", "edDrumsSampleLockTest", "edDrumsDt2StagesTest", "edDrumsDt2FiltersTest", "edDrumsDt2ChorusTest", "edDrumsDt2ReverbTest", "cyFastKickTest", "cyFastSnareMetalTest", "cyFastPercToneTest", "cyFastChordTest")
+    "stSimdTest", "stDrumsFirmwareTest", "mdVoicePortTest", "mdVoiceCoefficientsTest", "mdVoiceRomFiltersTest", "stFastBdModernTest", "stFastTablesTest", "stFastSdBasicTest", "stFastResampleTest", "stFastCyAlloyTest", "stFastPcCarbonTest", "stFastSdVintageTest", "stFastCpVintageTest", "stFastSyToyTest", "stFastSyBitsTest", "stFastSpTwinshotTest", "stFastSendFxTest", "stFastLanesTest", "mdFastSendsTest", "mdFastTrackFxTest", "stFastTrackTest", "edDrumsChainTest", "edDrumsEngineTest", "edDrumsLfoTest", "edDrumsHitPreviewTest", "edDrumsHandoffTest", "edDrumsSequencerTest", "edDrumsLocksTest", "edDrumsEditorTest", "edDrumsProcessorTest", "edDrumsNoFlashTest", "edDrumsVst3HostTest", "edDrumsOpenDrumTest", "sophieTest", "edDrumsSampleLibraryTest", "edDrumsSophieTest", "edDrumsAmpTest", "edDrumsTunePitchTest", "edDrumsVintageTest", "edDrumsSyntaktSlotsTest", "edDrumsRateTest", "edDrumsAnalogControlTest", "edDrumsAnalogTest", "edDrumsRytmControlTest", "edDrumsWorstKitCost", "edDrumsCyclesDistTest", "edDrumsAnalogDriveTest", "edDrumsDt2PlayerTest", "edDrumsLayerTest", "edDrumsRytmSoundTest", "edDrumsPushLinkTest", "edDrumsPushCompanionTest", "edDrumsSampleLockTest", "edDrumsDt2StagesTest", "edDrumsDt2FiltersTest", "edDrumsDt2ChorusTest", "edDrumsDt2ReverbTest", "cyFastKickTest", "cyFastSnareMetalTest", "cyFastPercToneTest", "cyFastChordTest")
 # The Syntakt's two oracle tests run a second time with the AVX2 kernels off (SYNTAKT_NO_AVX2, set by ctest)
 $tests = $targets + @("mdSlideFirmwareTest", "stEngineOracleTestScalar", "stMainOracleTestScalar") |
     Where-Object { $_ -ne "mdTrigLatencyFirmwareTest" }
-# Lockstep's targets and tests build and run in its own build, the others in $Build
-$isLockstep = { param($_name) $_name -like "edDrums*" }
 # Tests that compare the audio thread's wall-clock time with a bound
-$timingTests = @("mdDrumsVst3HostTest", "mdDrumsEngineTest", "stDrumsVst3HostTest", "mdFastTrackFxTest", "mdFastSendsTest",
+$timingTests = @("mdDrumsEngineTest", "mdFastTrackFxTest", "mdFastSendsTest",
     "stFastSendFxTest", "edDrumsEngineTest", "edDrumsVst3HostTest", "edDrumsRateTest", "edDrumsWorstKitCost", "edDrumsLayerTest",
     "edDrumsVintageTest", "edDrumsSampleLockTest")
 
@@ -139,7 +135,7 @@ $continuous = [uint32]2147483648
 $green = $false
 try
 {
-    Set-Content -Path $Log -Value ("MoDule gate {0}, {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), (git rev-parse --short HEAD))
+    Set-Content -Path $Log -Value ("Lockstep gate {0}, {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), (git rev-parse --short HEAD))
     if($syntaktMissing.Count -gt 0) { Say "Syntakt data not found (-SyntaktData, -SyntaktOs): $($syntaktMissing -join ', ')" }
     # Some tests skip a part, not the whole test, without their data (edDrumsSyntaktSlotsTest's comparison with the
     # original, edDrumsSampleLibraryTest's image walked, mdX20OsTest's X.20): they pass, so ctest cannot tell. Data
@@ -154,18 +150,15 @@ try
         $configured = cmake . -B $LockstepBuild -G "Visual Studio 17 2022" -DBUILD_TESTING=ON `
             -Dgearmulator_LOCKSTEP=ON -Dgearmulator_BUILD_JUCEPLUGIN_AU=OFF -Dgearmulator_BUILD_JUCEPLUGIN_CLAP=OFF `
             -Dgearmulator_BUILD_JUCEPLUGIN_LV2=OFF -Dgearmulator_BUILD_JUCEPLUGIN_Standalone=OFF `
-            -Dgearmulator_BUILD_JUCEPLUGIN_VST2=OFF -Dgearmulator_BUILD_FX_PLUGIN=OFF 2>&1
+            -Dgearmulator_BUILD_JUCEPLUGIN_VST2=OFF -Dgearmulator_BUILD_FX_PLUGIN=OFF `
+            "-DSOPHIE_ORIGINAL_DIR=$SyntaktData\sophie-src" 2>&1
         if($LASTEXITCODE -ne 0)
         {
             $configured | Select-Object -Last 20 | ForEach-Object { Say $_ }
             throw "Lockstep's build could not be configured"
         }
     }
-    $trees = @(
-        [pscustomobject]@{ Dir = $Build; Targets = @($targets | Where-Object { -not (& $isLockstep $_) });
-            Tests = @($tests | Where-Object { -not (& $isLockstep $_) }) },
-        [pscustomobject]@{ Dir = $LockstepBuild; Targets = @($targets | Where-Object { & $isLockstep $_ });
-            Tests = @($tests | Where-Object { & $isLockstep $_ }) })
+    $trees = @([pscustomobject]@{ Dir = $LockstepBuild; Targets = $targets; Tests = $tests })
     foreach($tree in $trees)
     {
         $built = cmake --build $tree.Dir --config Release -j 6 --target $tree.Targets 2>&1
@@ -176,7 +169,6 @@ try
         if($buildExit -ne 0) { throw "the build failed" }
     }
 
-    Copy-Item "$rom\*.bin" "$Build\source\elektron\md\mdJucePlugin\Release" -ErrorAction SilentlyContinue
     $load = Measure-Load
     Say ("machine load before the tests: {0:N1} cores besides the gate ({1})" -f $load.Total, $load.Top)
     if($load.Total -gt 1.5)

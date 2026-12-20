@@ -1,6 +1,6 @@
 ---
 name: worktree-setup
-description: Make a fresh MModule worktree (.claude/worktrees/*) buildable offline - check out its submodules from repositories already on this disk, then configure temp/cmake_vs22. Use when a worktree has empty source/JUCE, source/dsp56300 or no temp/cmake_vs22, before its first build or gate, or when the user asks to set a worktree up.
+description: Make a fresh Lockstep worktree (.claude/worktrees/*) buildable offline - check out its submodules from repositories already on this disk, then configure temp/cmake_lockstep. Use when a worktree has empty source/JUCE9, source/dsp56300 or no temp/cmake_lockstep, before its first build or gate, or when the user asks to set a worktree up.
 ---
 
 # worktree-setup
@@ -9,7 +9,7 @@ A new worktree starts without its submodules and without a build directory. `set
 
 ## Steps
 
-1. Check that it is needed: `source/JUCE/CMakeLists.txt` missing, or `temp/cmake_vs22/CMakeCache.txt` missing. If
+1. Check that it is needed: `source/JUCE9/CMakeLists.txt` missing, or `temp/cmake_lockstep/CMakeCache.txt` missing. If
    both exist, say so and stop.
 2. Run, from the worktree, in the background (the configure takes a few minutes):
 

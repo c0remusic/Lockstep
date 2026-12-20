@@ -6,7 +6,7 @@
 #    a worktree's .git/worktrees/<name>/modules (source/JUCE9 lives only there, and so does a submodule commit made in
 #    a worktree). The URLs are given on the command line, never written to any config, so `git submodule status`
 #    shows `-` afterwards: that is expected.
-# 2. Configures temp/cmake_vs22 as CLAUDE.md's Build section says, unless it is configured already or -SkipConfigure.
+# 2. Configures temp/cmake_lockstep as CLAUDE.md's Build section says, unless it is configured already or -SkipConfigure.
 #    The gate configures temp/cmake_lockstep itself the first time it runs.
 # Exit 0 when done, 1 with the reason when a submodule has no local repository holding its commit or a step fails.
 param(
@@ -67,9 +67,9 @@ function Initialize-Submodules([string]$_dir, [string[]]$_roots)
 if(-not (Initialize-Submodules $Worktree $roots)) { exit 1 }
 
 if($SkipConfigure) { exit 0 }
-if(Test-Path 'temp\cmake_vs22\CMakeCache.txt') { Write-Output "temp\cmake_vs22 already configured"; exit 0 }
-cmake . -B temp/cmake_vs22 -G "Visual Studio 17 2022" -DBUILD_TESTING=ON `
+if(Test-Path 'temp\cmake_lockstep\CMakeCache.txt') { Write-Output "temp\cmake_lockstep already configured"; exit 0 }
+cmake . -B temp/cmake_lockstep -G "Visual Studio 17 2022" -DBUILD_TESTING=ON `
     -Dgearmulator_BUILD_JUCEPLUGIN_AU=OFF -Dgearmulator_BUILD_JUCEPLUGIN_CLAP=OFF -Dgearmulator_BUILD_JUCEPLUGIN_LV2=OFF `
     -Dgearmulator_BUILD_JUCEPLUGIN_Standalone=OFF -Dgearmulator_BUILD_JUCEPLUGIN_VST2=OFF -Dgearmulator_BUILD_FX_PLUGIN=OFF
 if($LASTEXITCODE -ne 0) { Write-Output "cmake configure failed"; exit 1 }
-Write-Output "ready: build with cmake --build temp/cmake_vs22 --config Release -j 6 --target <target>"
+Write-Output "ready: build with cmake --build temp/cmake_lockstep --config Release -j 6 --target <target>"

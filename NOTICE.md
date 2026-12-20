@@ -1,15 +1,12 @@
 # Licence notice
 
-MModule, the repository of MoDule, is built from Gearmulator (The Usual Suspects, GNU GPL v3, `LICENSE.md`) and,
-since 2026-10-06, from Machinemodule's engine (sd88me, GNU AGPL v3, `source/elektron/md/mdEngine/LICENSE`). Its history
-is gearmulator-md-drums' (c0remusic), filtered on 2026-10-17 to MoDule and what builds and tests it.
+Lockstep is built from Gearmulator (The Usual Suspects, GNU GPL v3, `LICENSE.md`) and from Machinemodule's engine
+(sd88me, GNU AGPL v3, `source/elektron/md/mdEngine/LICENSE`). Its history is c0remusic/MModule's, filtered on
+2026-12-19 to Lockstep and what builds and tests it; MModule's own history is gearmulator-md-drums' (c0remusic),
+filtered on 2026-10-17.
 
 The GNU GPL v3 and the GNU AGPL v3 may be combined (section 13 of each). The combined work, the plug-in built from
 this repository, is distributed under the GNU AGPL v3; each part keeps its own licence and copyright notices.
-
-MoDule's skin bundles four faces of Inter 4.1 (The Inter Project Authors, SIL Open Font License 1.1,
-`source/elektron/md/mdDrumsPlugin/skins/mdDrums/Inter-OFL.txt`), reduced to Latin-1 with tabular digits and a legacy
-kerning table by `.scratch/md-drums-editor/tools/make_inter.py`. The font keeps its own licence.
 
 The drum instrument's editor bundles Barlow Semi Condensed Medium and SemiBold, unmodified (The Barlow Project Authors,
 SIL Open Font License 1.1, `source/elektron/edDrumsPlugin/resources/lockstep/fonts/OFL.txt`), from Google Fonts'

@@ -1,58 +1,56 @@
-# MoDule
+# Lockstep
 
-Called MD Drums up to 0.1.1: same plug-in, same sets, and its Bank and flash image come along.
+A drum instrument as a VST3: 16 Tracks, each playing one of the Elektron Machinedrum's machines or one of the
+Syntakt's, edited in one window and played from your DAW or from its own sequencer.
 
-The Elektron Machinedrum's own synthesis engines as a VST3 instrument, edited like Overbridge and played from your DAW.
+## What it does
 
-![MoDule's Track tab, factory Kit 1 playing, Track 1's LFO on its PTCH](docs/images/md-drums-track.png)
+- Machinedrum machines from OS 1.63's voice code, ported to C++ without an emulator: TRX, EFM, E12, P-I, GND and the
+  ROM machines.
+- Syntakt machines rewritten for speed, each checked against an exact port of the Syntakt's code.
+- Per Track: a slot chain (two drives, before or after the filter, a band, a filter, an amp), two LFOs that follow the
+  host's transport, level, velocity and fades.
+- Sends, a master section, Kits, Samples and an internal sequencer with locks.
+- An editor of four pages: Track, Pattern, Mix and Library.
+- A Push companion.
 
-**[Download the preview](https://github.com/c0remusic/MModule/releases)** · [Report a bug](https://github.com/c0remusic/MModule/issues)
-
-MoDule runs the code of the Machinedrum's OS 1.63 machines on emulated DSPs: the voice DSP for the 16 tracks, and
-the mixer DSP for the master effects. The Machinedrum's OS and sequencer stay out, so it uses about a tenth of the CPU
-of a full-machine emulation and loads in about a second. Your DAW plays the tracks with notes, and every parameter
-can be automated.
-
-## Features
-
-- 16 tracks, with all the machines of OS 1.63. ROM machines play the UW sample bank of your flash image.
-- An editor with Track, Mix and Master tabs, a machine browser with preview, and the Hit, Filter/EQ and LFO screens.
-- The master effects run on the mixer DSP's own code: Rhythm Echo, Gate Box, EQ and Dynamix.
-- A bank of 64 Kit slots, seeded with the 16 factory Kits, with `.syx` import and export. Links and Chokes too.
-- Outputs: Main, plus Out 01 to Out 15. Any track can go to any Out.
-- Locks: notes 64 to 87 set a parameter for a single hit.
-- For Push 2, relay parameters that follow the track the editor shows ([setup](docs/md-drums-push2.md)).
-
-| Mix | Master |
-|---|---|
-| ![The Mix tab](docs/images/md-drums-mix.png) | ![The Master tab](docs/images/md-drums-master.png) |
+Every Hit sounds a fixed 81 samples (1.84 ms) after its note at 44.1 kHz, with no jitter.
 
 ## You need
 
-- Your own Machinedrum UW firmware: the 8 MB flash image with OS 1.63, the same one Gearmulator MD uses (an OS update
-  in `.syx` won't do). Elektron owns it, so it doesn't come with MoDule, which is meant for people who own the
-  hardware; please don't ask for it. Load it from the plug-in: its top bar asks for it, or right-click the editor and
-  choose "Load Machinedrum flash image...".
-- **Windows** x64 and a VST3 host. Tested in Ableton Live 12.
-- **macOS**: a universal build (VST3 and AU), not tested yet.
-
-The release's README says where to put the file and how to play.
+- **Windows** x64 and a VST3 host.
+- Optionally, your own Machinedrum UW flash image (OS 1.63). Lockstep reads the sampled data of some machines from it.
+  Without it, 29 machines play whole, 5 play on waves made here, 2 play in part and the rest stay silent; the
+  plug-in says which. Elektron owns the image, so it does not come with Lockstep.
 
 ## Status
 
-This is a preview. RAM machines are silent for now. Live opens at most 16 output buses per plug-in, hence Main plus
-15 Outs.
+In development. There is no release yet: build it from source.
+
+## Build
+
+Visual Studio 2022, after `git submodule update --init`:
+
+```powershell
+cmake . -B temp/cmake_lockstep -G "Visual Studio 17 2022" -DBUILD_TESTING=ON `
+  -Dgearmulator_BUILD_JUCEPLUGIN_AU=OFF -Dgearmulator_BUILD_JUCEPLUGIN_CLAP=OFF -Dgearmulator_BUILD_JUCEPLUGIN_LV2=OFF `
+  -Dgearmulator_BUILD_JUCEPLUGIN_Standalone=OFF -Dgearmulator_BUILD_JUCEPLUGIN_VST2=OFF -Dgearmulator_BUILD_FX_PLUGIN=OFF
+cmake --build temp/cmake_lockstep --config Release -j 6 --target edDrumsPlugin_VST3
+```
+
+The VST3 lands in `bin/plugins`.
 
 ## Licence and credits
 
 The combined work is distributed under the GNU AGPL v3 (see [NOTICE.md](NOTICE.md)). It is built from:
 
-- [Gearmulator](https://github.com/dsp56300/gearmulator) by The Usual Suspects (GPL v3): the DSP56300 emulation and
-  the plug-in framework ([upstream README](README.upstream.md));
+- [MModule](https://github.com/c0remusic/MModule) (MoDule), from which this repository split on 2026-12-19;
+- [Gearmulator](https://github.com/dsp56300/gearmulator) by The Usual Suspects (GPL v3): the DSP56300 emulation that
+  the tests' oracles run on ([upstream README](README.upstream.md));
 - [Machinemodule](https://github.com/sd88me/mpc-vst-machinedrum) by sd88me (AGPL v3): the Machinedrum engine
   without its OS;
-- [gearmulator-md-mm](https://github.com/c0remusic/gearmulator-md-mm), where the full-machine Machinedrum and
-  Monomachine plug-ins live.
+- four voices ported from the LXR firmware (Erica Synths, GPL v3) and the Sophie percussion voice (MIT), as
+  [NOTICE.md](NOTICE.md) details.
 
-MoDule is not affiliated with Elektron, nor with The Usual Suspects. "Elektron" and "Machinedrum" are trademarks of
-Elektron Music Machines MAQ AB, used only to name the hardware.
+Lockstep is not affiliated with Elektron, Erica Synths or The Usual Suspects. "Elektron", "Machinedrum" and "Syntakt"
+are trademarks of Elektron Music Machines MAQ AB, used only to name the hardware.
