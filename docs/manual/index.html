@@ -39,8 +39,8 @@ a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .head h2 { font-size: 26px; font-weight: 600; line-height: 34px; }
 .head p { color: var(--mid); font-size: 17px; margin-left: 6px; }
 
-/* The foot: the 16 chapters on 16 steps */
-.steps { position: absolute; left: 16px; right: 16px; top: 776px; display: grid; grid-template-columns: repeat(16, 1fr); gap: 8px; }
+/* The foot: the 17 chapters on steps */
+.steps { position: absolute; left: 16px; right: 16px; top: 776px; display: grid; grid-template-columns: repeat(17, 1fr); gap: 8px; }
 .steps a i { display: block; height: 22px; border: 1px solid var(--empty); border-radius: 3px; }
 .steps a.on i { background: var(--ink); border-color: var(--ink); }
 .steps a span { display: block; font-size: 13px; line-height: 20px; text-align: center; color: var(--mid); }
@@ -78,6 +78,13 @@ ol.tight li { margin-bottom: 6px; }
 .big small { font-size: 20px; font-weight: 500; color: var(--mid); margin-left: 6px; }
 .fig p { color: var(--mid); margin-top: 4px; }
 
+/* Push's pads as the companion lights them, a legend beside each group of rows */
+.push { display: grid; grid-template-columns: 490px 1fr; gap: 6px 18px; font-size: 16px; line-height: 21px; }
+.push .g { display: grid; grid-template-columns: repeat(8, 1fr); grid-auto-rows: 38px; gap: 6px; }
+.push i { border-radius: 3px; background: #333331; } .push i.off { background: none; border: 1px solid var(--hair); }
+.push i.w { background: var(--ink); } .push i.g { background: var(--green); } .push i.b { background: var(--blue); } .push i.r { background: var(--lock); }
+.banks { display: grid; grid-template-columns: repeat(8, 1fr); column-gap: 16px; font-size: 16px; line-height: 21px; }
+
 /* The cover */
 .cover .mark { position: absolute; left: 16px; top: 74px; display: flex; gap: 14px; }
 .cover .mark i { width: 118px; height: 118px; background: var(--ink); }
@@ -89,7 +96,7 @@ ol.tight li { margin-bottom: 6px; }
 .cover .row i { height: 40px; border: 1px solid var(--empty); border-radius: 3px; }
 .cover .row i.on { background: var(--ink); border-color: var(--ink); }
 .cover .row i.on.lk { border-top: 5px solid var(--lock); }
-.cover .pads { position: absolute; left: 16px; right: 16px; top: 566px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px 8px; }
+.cover .pads { position: absolute; left: 16px; right: 16px; top: 566px; display: grid; grid-template-columns: repeat(9, 1fr); gap: 10px 8px; }
 .cover .pads a { height: 118px; border: 1px solid var(--hair); border-top: 3px solid #6E6858; border-radius: 3px; padding: 9px 12px; }
 .cover .pads a:hover { border-top-color: var(--ivory); }
 .cover .pads b { display: block; font-size: 17px; }
@@ -529,7 +536,7 @@ ol.tight li { margin-bottom: 6px; }
 		<div class="w3 fig" style="border-top:2px solid var(--green);padding-top:14px"><div class="big">16<small>outputs</small></div><p>in stereo: main and out 1 to 15</p></div>
 		<div class="w3 fig" style="border-top:2px solid var(--green);padding-top:14px"><div class="big">36&#8211;51<small>notes</small></div><p>for Tracks 1 to 16, on any channel</p></div>
 		<div class="w3 fig" style="border-top:2px solid var(--green);padding-top:14px"><div class="big">128<small>patterns</small></div><p>by the Pattern parameter or program change 0 to 127</p></div>
-		<div class="t w6"><h3>Automation</h3><p>Your DAW can automate every value of a Track's sound. The names start with the Track: <b>T01 Filter Cutoff</b>, <b>T16 Level</b>. A Track's machine and its chokes are not automated.</p><p>64 parameters without a Track in their name, from <b>Machine 1</b> to <b>L2 Feel</b>, follow the Track shown, in banks of eight. Map them to a controller's knobs to edit the Track on screen.</p></div>
+		<div class="t w6"><h3>Automation</h3><p>Your DAW can automate every value of a Track's sound. The names start with the Track: <b>T01 Filter Cutoff</b>, <b>T16 Level</b>. A Track's machine and its chokes are not automated.</p><p>64 parameters without a Track in their name, from <b>Machine 1</b> to <b>L2 Feel</b>, follow the Track shown, in banks of eight. Map them to a controller's knobs to edit the Track on screen. Page 17 lists them, for Ableton Push.</p></div>
 		<div class="t w6"><h3>What a set keeps</h3><p>The Kit as it sounds now, every pattern, the chain, and the samples in use. Opening the set on another computer needs only the plug-in, and the flash image where a machine reads it.</p><p>A sound you changed goes into the Bank or the Track sounds only when you save it there.</p></div>
 		<div class="t w12 lock"><h3>Nothing sounds?</h3>
 			<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 32px"><dl class="wide"><dt>the steps stand still</dt><dd>Press play in your DAW. The sequencer only runs with it, even at its own tempo.</dd><dt>one Track is silent</dt><dd>Its machine may need data (page 15). Check M and S on the Mix page, and its level.</dd></dl><dl class="wide"><dt>Track plays, no sound</dt><dd>The Track may go to a separate output: set <b>out</b> to main.</dd><dt>everything is silent</dt><dd>Check the sample rate: 44.1, 48, 88.2, 96 or 192 kHz.</dd></dl></div></div>
@@ -537,10 +544,36 @@ ol.tight li { margin-bottom: 6px; }
 	</div>
 </section>
 
+<section class="sheet" data-name="push" data-line="Pads, encoders, companion" data-group="push">
+	<h2>Ableton Push</h2><p>Push 2, or Push 3 connected to a computer. This has not been tried on a real Push yet</p>
+	<div class="body" style="row-gap:16px">
+		<div class="t w7"><h3>Pads <em class="m">with the companion device</em></h3>
+			<div class="push">
+				<div class="g" style="height:82px"><i class="g"></i><i></i><i></i><i class="b"></i><i class="w"></i><i></i><i></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="b"></i><i></i></div><p><b>Steps 1 to 16</b><br>Of the Track shown. Press an empty step to add a hit, tap a hit to remove it. Hold a step and turn an encoder to lock the value on it.</p>
+				<div class="g" style="height:82px"><i class="w"></i><i class="g"></i><i class="g"></i><i></i><i class="b"></i><i class="b"></i><i class="g"></i><i class="b"></i><i class="g"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i></div><p><b>Tracks 1 to 16</b><br>Press one to show it. With Mute held, press to mute or unmute; tap Mute to stay in that mode. While live is on, the pads play the Tracks.</p>
+				<div class="g" style="height:38px"><i class="w"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p><b>Banks A to H</b><br>Press one to see its patterns.</p>
+				<div class="g" style="height:82px"><i class="w"></i><i class="b"></i><i class="g"></i><i class="b"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p><b>Patterns 1 to 16</b><br>Of the bank shown. The one you press starts at the end of the current pattern.</p>
+				<div class="g" style="height:38px"><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="r"></i></div><p><b>Live</b><br>The last pad switches it on and off.</p>
+			</div></div>
+		<div class="t w5 blue"><h3>Set up the companion</h3>
+			<p>Lockstep Push is a Max for Live device. It is not in the download: build it from the source with Python.</p>
+			<ol class="tight" style="margin-top:8px">
+				<li>In the source folder, run <b>python -I source/elektron/edDrumsPush/make_device.py push</b>. It writes two files in the folder <b>push</b>; keep them together.</li>
+				<li>Drag <b>Lockstep Push.amxd</b> onto Lockstep's track in Live, before Lockstep.</li>
+				<li>Wait for <b>Lockstep on port</b> and a number, then click <b>PUSH</b> on the device. Click it again to give the pads back to Live.</li>
+			</ol>
+			<p class="m">The two talk over your computer's local network address, so Windows may ask to allow Live. One companion holds Push at a time.</p>
+			<dl style="margin-top:12px;line-height:21px;font-size:16px;row-gap:3px"><dt>white</dt><dd>The step playing; the Track or bank shown; the pattern playing</dd><dt>green</dt><dd>A hit at velocity 64 or more; a Track with hits; the next pattern</dd><dt>blue</dt><dd>A softer hit; a Track without hits; a pattern with hits</dd><dt>grey</dt><dd>An empty step or pattern; a muted Track</dd></dl></div>
+		<div class="t w12 violet"><h3>Encoders <em class="m">64 parameters that follow the Track shown, with or without the companion</em></h3>
+			<div style="display:grid;grid-template-columns:1fr 1056px;gap:24px"><p>Live opens Lockstep with an empty panel. Click <b>Configure</b> on the device, then show another Track in Lockstep: Live adds the parameters that change. Drag them into the order you want; Push shows eight at a time.</p>
+			<div class="banks"><div>Machine 1<br>Machine 2<br>Machine 3<br>Machine 4<br>Machine 5<br>Machine 6<br>Machine 7<br>Machine 8</div><div>Track<br>Level<br>Pan<br>Note<br>Snd Delay<br>Snd Reverb<br>Snd Chorus<br>Snd Phaser</div><div>Flt Type<br>Flt Mode<br>Cutoff<br>Resonance<br>Flt Width<br>Env Attack<br>Env Decay<br>Env Depth</div><div>Drv1 Type<br>Drv1 Amt<br>Drv1 Mix<br>Drv1 Place<br>Drv2 Type<br>Drv2 Amt<br>Drv2 Mix<br>Drv2 Place</div><div>EQ Type<br>EQ Place<br>EQ 1<br>EQ 2<br>EQ 3<br>EQ 4<br>EQ 5<br>EQ 6</div><div>Attack<br>Hold<br>Decay<br>Sustain<br>Release<br>Amp Mode<br>Amp Env<br>Accent</div><div>L1 Target<br>L1 Depth<br>L1 Wave<br>L1 Trig<br>L1 Sync<br>L1 Note<br>L1 Rate<br>L1 Feel</div><div>L2 Target<br>L2 Depth<br>L2 Wave<br>L2 Trig<br>L2 Sync<br>L2 Note<br>L2 Rate<br>L2 Feel</div></div></div></div>
+	</div>
+</section>
+
 <script>
-// The frame every sheet has, as the editor's: the top bar, the chapter's head, the 16 chapters on 16 steps
+// The frame every sheet has, as the editor's: the top bar, the chapter's head, the chapters on steps
 const sheets = [...document.querySelectorAll('.sheet[data-name]')];
-const groups = ['start', 'track', 'pattern', 'mix', 'library', 'host'];
+const groups = ['start', 'track', 'pattern', 'mix', 'library', 'host', 'push'];
 sheets.forEach((s, i) => s.id = 'p' + (i + 1));
 sheets.forEach((s, i) => {
 	const head = document.createElement('div');

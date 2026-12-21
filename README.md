@@ -57,9 +57,21 @@ then drag it onto a pad. Lockstep opens with 16 Kits and 16 patterns.
 
 ![The Library page: the machines, by type and family](docs/images/readme-library.png)
 
+## Ableton Push
+
+With a Push 2, or a Push 3 connected to a computer, a Max for Live device puts Lockstep on the pads: 16 steps of the
+Track shown, the 16 Tracks, the pattern banks and live recording. Hold a step and turn an encoder to lock the value on
+it. The encoders use 64 parameters that follow the Track shown, and those need no extra device.
+
+![The 64 pads by row: steps, Tracks, banks, patterns and live](docs/images/readme-push.png)
+
+The device isn't in the download yet, and neither part has been tried on a real Push. To build it, run
+`python -I source/elektron/edDrumsPush/make_device.py push`, then put `Lockstep Push.amxd` before Lockstep on its track
+in Live. Page 17 of [the manual](docs/Lockstep-manual.pdf) covers the setup and lists the parameters.
+
 ## Manual
 
-[The manual](docs/Lockstep-manual.pdf) is a 16-page PDF.
+[The manual](docs/Lockstep-manual.pdf) is an 18-page PDF.
 
 [![Four pages of the manual: First beat, Locks, Steps and Library](docs/images/readme-manual.png)](docs/Lockstep-manual.pdf)
 

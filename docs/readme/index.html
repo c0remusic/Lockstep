@@ -12,6 +12,7 @@
 @page { margin: 0; }
 @page hero { size: 1000px 640px; } @page machines { size: 1000px 396px; }
 @page sound { size: 1000px 440px; } @page locks { size: 1000px 384px; } @page steps { size: 1000px 356px; }
+@page push { size: 1000px 424px; }
 @page mix { size: 1000px 400px; } @page library { size: 1000px 312px; } @page manual { size: 1000px 540px; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -20,6 +21,7 @@ section { position: relative; width: 1000px; background: #000; overflow: hidden;
 section:last-child { break-after: auto; }
 #hero { page: hero; height: 640px; } #machines { page: machines; height: 396px; }
 #sound { page: sound; height: 440px; } #locks { page: locks; height: 384px; } #steps { page: steps; height: 356px; }
+#push { page: push; height: 424px; } #push iframe { position: absolute; left: 30px; top: -92px; width: 1600px; height: 840px; border: 0; clip-path: inset(0 676px 0 0); }
 #mix { page: mix; height: 400px; } #library { page: library; height: 312px; } #manual { page: manual; height: 540px; }
 
 /* A part of a 1920 x 1008 capture: --x --y its corner, --k its scale */
@@ -76,6 +78,7 @@ h1 { position: absolute; left: 142px; top: 4px; font-size: 100px; line-height: 1
 <section id="library">
 	<div class="crop" style="left:10px;top:8px;width:980px;height:290px;--x:0;--y:68;--k:.79"><img src="../images/lockstep-library.png" alt=""></div>
 </section>
+<section id="push"><iframe scrolling="no" src="../manual/index.html#p17"></iframe></section>
 <section id="manual"><div class="sheets">
 	<div><iframe scrolling="no" src="../manual/index.html#p2"></iframe></div><div><iframe scrolling="no" src="../manual/index.html#p8"></iframe></div>
 	<div><iframe scrolling="no" src="../manual/index.html#p10"></iframe></div><div><iframe scrolling="no" src="../manual/index.html#p14"></iframe></div>
