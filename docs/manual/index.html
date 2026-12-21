@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Lockstep manual</title>
+<!-- One sheet is one window of the editor: 1600 x 840, 12 columns, its colours and its fonts (edDrumsEditorPages.h).
+     The PDF is printed from this page: docs/manual/make-pdf.ps1 -->
+<style>
+@font-face { font-family: Barlow; font-weight: 200; src: url("../../source/elektron/edDrumsPlugin/resources/lockstep/fonts/BarlowSemiCondensed-ExtraLight.ttf"); }
+@font-face { font-family: Barlow; font-weight: 500; src: url("../../source/elektron/edDrumsPlugin/resources/lockstep/fonts/BarlowSemiCondensed-Medium.ttf"); }
+@font-face { font-family: Barlow; font-weight: 600; src: url("../../source/elektron/edDrumsPlugin/resources/lockstep/fonts/BarlowSemiCondensed-SemiBold.ttf"); }
+:root {
+	--ink: #F2F2EE; --mid: #8C8C88; --low: #4A4A48; --hair: #262625; --empty: #5A5A58;
+	--blue: #2F7BFF; --orange: #FF6A1A; --magenta: #E040FB; --green: #19D46E; --violet: #9B7BFF; --lock: #F2483C;
+	--ivory: #EDE0C4;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font: 500 17px/1.42 Barlow, sans-serif; color: var(--ink); width: 1600px; margin: 0 auto; }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.sheet { position: relative; width: 1600px; height: 840px; background: #000; overflow: hidden; break-after: page; }
+.sheet:last-of-type { break-after: auto; }
+.sheet + .sheet { border-top: 1px solid transparent; }
+@page { size: 1600px 840px; margin: 0; }
+
+/* The top bar and the head */
+.bar { position: absolute; left: 16px; right: 16px; top: 0; height: 48px; border-bottom: 1px solid var(--hair); }
+.logo { position: absolute; left: 0; top: 18px; display: flex; gap: 2px; }
+.logo i { width: 10px; height: 10px; background: var(--ink); }
+.logo i + i { background: #FF4B3E; }
+.logo b { font-weight: 600; font-size: 15px; line-height: 10px; margin-left: 6px; }
+.bar nav { position: absolute; left: 170px; top: 12px; display: flex; gap: 28px; font-size: 18px; color: var(--mid); line-height: 26px; }
+.bar nav .on { color: var(--ink); font-weight: 600; border-bottom: 1px solid var(--ink); }
+.bar .ver { position: absolute; right: 0; top: 14px; font-size: 15px; color: var(--mid); }
+.head { position: absolute; left: 16px; right: 16px; top: 58px; display: flex; align-items: center; gap: 14px; height: 34px; }
+.num { background: var(--ivory); color: #000; font-weight: 600; font-size: 15px; line-height: 20px; min-width: 26px; text-align: center; border-radius: 2px; padding: 0 4px; }
+.head h2 { font-size: 26px; font-weight: 600; line-height: 34px; }
+.head p { color: var(--mid); font-size: 17px; margin-left: 6px; }
+
+/* The foot: the 16 chapters on 16 steps */
+.steps { position: absolute; left: 16px; right: 16px; top: 776px; display: grid; grid-template-columns: repeat(16, 1fr); gap: 8px; }
+.steps a i { display: block; height: 22px; border: 1px solid var(--empty); border-radius: 3px; }
+.steps a.on i { background: var(--ink); border-color: var(--ink); }
+.steps a span { display: block; font-size: 13px; line-height: 20px; text-align: center; color: var(--mid); }
+.steps a.on span { color: var(--ink); font-weight: 600; }
+
+/* The body: 12 columns, a coloured rule over each section */
+.body { position: absolute; left: 16px; right: 16px; top: 106px; height: 652px; display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 16px; row-gap: 22px; align-content: start; }
+.t { border-top: 2px solid var(--c, var(--ink)); padding-top: 9px; }
+.t h3 { font-size: 16px; font-weight: 600; line-height: 22px; text-transform: uppercase; margin-bottom: 7px; }
+.t h3 em { font-style: normal; font-weight: 500; text-transform: none; color: var(--c); margin-left: 8px; }
+.t p + p, .t p + dl, .t dl + p, .t ol + p { margin-top: 8px; }
+.w2 { grid-column: span 2; } .w3 { grid-column: span 3; } .w4 { grid-column: span 4; } .w5 { grid-column: span 5; }
+.w6 { grid-column: span 6; } .w7 { grid-column: span 7; } .w8 { grid-column: span 8; } .w9 { grid-column: span 9; } .w12 { grid-column: span 12; }
+.blue { --c: var(--blue); } .orange { --c: var(--orange); } .magenta { --c: var(--magenta); } .green { --c: var(--green); }
+.violet { --c: var(--violet); } .lock { --c: var(--lock); } .quiet { --c: var(--low); }
+dl { display: grid; grid-template-columns: max-content 1fr; column-gap: 16px; row-gap: 5px; }
+dt { color: var(--mid); }
+dl.wide { grid-template-columns: 150px 1fr; }
+b { font-weight: 600; }
+.m { color: var(--mid); }
+code { font: inherit; font-weight: 600; }
+ol { list-style: none; counter-reset: n; }
+ol li { counter-increment: n; position: relative; padding-left: 38px; margin-bottom: 9px; }
+ol li::before { content: counter(n); position: absolute; left: 0; top: 2px; background: var(--ivory); color: #000; font-weight: 600; font-size: 14px; line-height: 20px; width: 26px; text-align: center; border-radius: 2px; }
+ol.tight li { margin-bottom: 6px; }
+
+/* A capture of the editor, and its numbered marks */
+.shot { position: relative; overflow: hidden; border: 1px solid var(--hair); }
+.shot img { display: block; width: 100%; }
+.shot u { position: absolute; background: var(--ivory); color: #000; font-weight: 600; font-size: 14px; line-height: 20px; width: 24px; text-align: center; border-radius: 2px; text-decoration: none; box-shadow: 0 0 0 3px #000; }
+.crop img { position: absolute; max-width: none; }
+
+.three p + p { margin-top: 0 !important; }
+.big { font-weight: 200; font-size: 64px; line-height: 62px; }
+.big small { font-size: 20px; font-weight: 500; color: var(--mid); margin-left: 6px; }
+.fig p { color: var(--mid); margin-top: 4px; }
+
+/* The cover */
+.cover .mark { position: absolute; left: 16px; top: 74px; display: flex; gap: 14px; }
+.cover .mark i { width: 118px; height: 118px; background: var(--ink); }
+.cover .mark i + i { background: #FF4B3E; }
+.cover h1 { position: absolute; left: 10px; top: 190px; font-size: 214px; line-height: 214px; font-weight: 600; letter-spacing: -2px; }
+.cover .sub { position: absolute; left: 16px; top: 420px; font-size: 26px; color: var(--mid); }
+.cover .sub b { color: var(--ink); }
+.cover .row { position: absolute; left: 16px; right: 16px; top: 500px; display: grid; grid-template-columns: repeat(16, 1fr); gap: 8px; }
+.cover .row i { height: 40px; border: 1px solid var(--empty); border-radius: 3px; }
+.cover .row i.on { background: var(--ink); border-color: var(--ink); }
+.cover .row i.on.lk { border-top: 5px solid var(--lock); }
+.cover .pads { position: absolute; left: 16px; right: 16px; top: 566px; display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px 8px; }
+.cover .pads a { height: 118px; border: 1px solid var(--hair); border-top: 3px solid #6E6858; border-radius: 3px; padding: 9px 12px; }
+.cover .pads a:hover { border-top-color: var(--ivory); }
+.cover .pads b { display: block; font-size: 17px; }
+.cover .pads span { display: block; font-size: 19px; line-height: 26px; font-weight: 600; }
+.cover .pads em { display: block; font-style: normal; font-size: 15px; line-height: 19px; color: var(--mid); }
+.cover .pads b { color: var(--mid); }
+
+.fam { display: grid; grid-template-columns: repeat(10, 1fr); column-gap: 16px; font-size: 16px; line-height: 23px; }
+.fam h4 { color: var(--mid); font-weight: 500; font-size: 16px; margin-bottom: 5px; }
+.fam h4:not(:first-child) { margin-top: 18px; }
+.fam .no { color: var(--mid); } .fam .no::after { content: " \25CB"; }
+.fam .own::after { content: " \25CF"; color: var(--mid); font-size: 11px; vertical-align: 2px; }
+</style>
+</head>
+<body>
+
+<section class="sheet cover" id="top">
+	<div class="mark"><i></i><i></i></div>
+	<h1>LOCKSTEP</h1>
+	<p class="sub"><b>Manual</b>, version 1.0. 16 Tracks, 105 machines, a sequencer with a lock on every step.</p>
+	<div class="row"><i class="on lk"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on lk"></i><i></i><i class="on"></i><i></i><i></i><i class="on"></i></div>
+	<div class="pads"></div>
+</section>
+
+<section class="sheet" data-name="install" data-line="Put it in your DAW" data-group="start">
+	<h2>Install</h2><p>The plug-in, its folder, and the data some machines need</p>
+	<div class="body">
+		<div class="t w6">
+			<h3>The plug-in</h3>
+			<ol>
+				<li>Download the VST3 from <b>github.com/c0remusic/Lockstep/releases</b> and unzip it.</li>
+				<li>Move <b>Lockstep.vst3</b> to <b>C:\Program Files\Common Files\VST3</b>. Windows asks for an administrator's permission.</li>
+				<li>Rescan the plug-ins in your DAW, then load Lockstep on a MIDI track.</li>
+			</ol>
+			<p class="m">Close the DAW first when you replace an older version: it keeps the file open.</p>
+		</div>
+		<div class="t w6">
+			<h3>You need</h3>
+			<dl>
+				<dt>system</dt><dd>Windows, 64-bit</dd>
+				<dt>host</dt><dd>One that loads VST3 instruments</dd>
+				<dt>sample rate</dt><dd>44.1, 48, 88.2, 96 or 192 kHz. Lockstep is silent at any other.</dd>
+			</dl>
+		</div>
+		<div class="t w6 blue">
+			<h3>Data for 28 machines</h3>
+			<p>Out of the box 77 machines play as designed, 10 play on waves made for Lockstep, and 18 are silent. A Machinedrum UW flash image (OS 1.63) that you own completes 26 of them: the 16 of Crunch 12, and the 10 played on Lockstep's waves.</p>
+			<ol class="tight" style="margin-top:12px">
+				<li>Name the image <b>elektron_sps1-1uw_os1.63.bin</b>.</li>
+				<li>Put it in <b>Documents\c0remusic\Lockstep\roms</b>.</li>
+				<li>Load Lockstep again.</li>
+			</ol>
+			<p class="m">The image belongs to Elektron and does not come with Lockstep. Page 15 marks the machines it concerns.</p>
+		</div>
+		<div class="t w6">
+			<h3>Your folder <em class="m">Documents\c0remusic\Lockstep</em></h3>
+			<dl class="wide">
+				<dt>Kits</dt><dd>The Bank's 64 Kits, a file each</dd>
+				<dt>TrackSounds</dt><dd>Sounds saved from one Track</dd>
+				<dt>Locker</dt><dd>The list of your sample folders, and the packs you imported</dd>
+				<dt>roms</dt><dd>The flash image</dd>
+			</dl>
+			<p>Every instance of Lockstep shares this folder. Copy it to move your sounds to another computer. A set keeps its own Kit, patterns and samples, so it sounds the same without the folder.</p>
+		</div>
+	</div>
+</section>
+
+<section class="sheet" data-name="first beat" data-line="From a preset to your own steps" data-group="start">
+	<h2>First beat</h2><p>Five minutes from the first sound to a pattern of your own</p>
+	<div class="body">
+		<div class="t w5 green">
+			<h3>Try it</h3>
+			<ol>
+				<li><b>Press play in your DAW.</b> Pattern A01 plays: the sequencer follows the DAW's transport and tempo.</li>
+				<li><b>Click a pad</b> at the bottom to show its Track. The dot in its corner lights when the Track sounds.</li>
+				<li><b>Click empty steps</b> above the pads to add hits, and lit ones to remove them. Hold and drag to paint.</li>
+				<li><b>Drag a number</b> up or down to change the sound: <b>decay</b>, <b>cutoff</b>, a send.</li>
+				<li><b>Click the machine's name</b> at the top left and pick another one.</li>
+				<li><b>Right-click a step</b>, then drag a number: that value now belongs to that step alone. That is a Lock.</li>
+				<li>Press <b>Esc</b> to return to the whole Track.</li>
+				<li><b>Click pattern</b> in the top bar to see all 16 Tracks, then <b>›</b> to go to another pattern.</li>
+			</ol>
+		</div>
+		<div class="w7">
+			<div class="shot"><img src="../images/lockstep-track.png" alt="The Track page as Lockstep opens">
+				<u style="left:21.5%;top:93%">2</u><u style="left:27.5%;top:83.3%">3</u><u style="left:21%;top:20.6%">4</u><u style="left:10.8%;top:7.2%">5</u><u style="left:51%;top:83.3%">6</u><u style="left:20%;top:1.8%">8</u>
+			</div>
+			<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px">
+				<div class="t"><h3>16 Kits, 16 patterns</h3><p>A new instance holds 16 patterns, A01 to A16. Each loads its own Kit, a set of 16 sounds, when it starts.</p></div>
+				<div class="t"><h3>From your keyboard</h3><p>Notes <b>36 to 51</b> (C1 to D#2 in Live) play Tracks 1 to 16, on any MIDI channel, with velocity.</p></div>
+			</div>
+		</div>
+	</div>
+</section>
+
+<section class="sheet" data-name="gestures" data-line="Numbers, words, keys, the top bar" data-group="start">
+	<h2>Gestures</h2><p>The same few work on every page</p>
+	<div class="body">
+		<div class="t w4">
+			<h3>A number</h3>
+			<dl>
+				<dt>drag</dt><dd>Up or right raises it, down or left lowers it</dd>
+				<dt>shift + drag</dt><dd>Ten times finer</dd>
+				<dt>wheel</dt><dd>One step at a time</dd>
+				<dt>double-click</dt><dd>Back to its default. On a Lock, removes the Lock</dd>
+			</dl>
+		</div>
+		<div class="t w4">
+			<h3>A word</h3>
+			<dl>
+				<dt>two states</dt><dd>A click switches: on and off, pre and post</dd>
+				<dt>a list</dt><dd>A click opens it; a drag or the wheel steps through it</dd>
+				<dt>underlined</dt><dd>The one in use</dd>
+				<dt>dim</dt><dd>Without effect now: its section is off</dd>
+			</dl>
+		</div>
+		<div class="t w4">
+			<h3>Keys</h3>
+			<dl>
+				<dt>up, down</dt><dd>The Track before, the Track after</dd>
+				<dt>esc</dt><dd>Closes what is open, one layer at a time: a list, a section, the chosen steps</dd>
+				<dt>space</dt><dd>Goes to your DAW, as any other key does</dd>
+			</dl>
+		</div>
+		<div class="t w12" style="border-top-color:transparent;padding:0">
+			<div class="shot crop" style="height:92px"><img src="../images/lockstep-track.png" alt="The top bar" style="width:1566px;left:0;top:0">
+			</div>
+		</div>
+		<div class="t w4">
+			<h3>Top bar, left</h3>
+			<dl>
+				<dt>track</dt><dd>One Track: its sound, its steps (page 4)</dd>
+				<dt>pattern</dt><dd>The 16 Tracks' steps (page 9)</dd>
+				<dt>mix</dt><dd>Levels, effects, master (page 12)</dd>
+				<dt>library</dt><dd>Kits, sounds, machines, samples (page 14)</dd>
+				<dt>menu</dt><dd>Window size, oversampling</dd>
+			</dl>
+		</div>
+		<div class="t w4">
+			<h3>Top bar, right</h3>
+			<dl>
+				<dt>live</dt><dd>Records what you play and turn (page 11)</dd>
+				<dt>fill</dt><dd>Plays the steps set to <b>fill</b> (page 10)</dd>
+				<dt>pattern</dt><dd>The one playing</dd>
+				<dt>tempo</dt><dd><b>host</b> follows your DAW. Click it off to drag a tempo of Lockstep's own</dd>
+				<dt>main</dt><dd>The main output's level: drag its number</dd>
+			</dl>
+		</div>
+		<div class="t w4">
+			<h3>Menu</h3>
+			<dl>
+				<dt>window</dt><dd>1280 x 672 or 1920 x 1008. Or drag the corner at the bottom right</dd>
+				<dt>oversampling</dt><dd>Off, 2x or 4x, for the drives. More is cleaner and costs more CPU</dd>
+			</dl>
+		</div>
+	</div>
+</section>
+
+<section class="sheet" data-name="track" data-line="One Track on one page" data-group="track">
+	<h2>Track page</h2><p>Everything one Track plays: its machine, its sections, its steps</p>
+	<div class="body">
+		<div class="w7 shot"><img src="../images/lockstep-track.png" alt="The Track page">
+			<u style="left:14.6%;top:7%">1</u><u style="left:32.4%;top:7%">2</u><u style="left:55.6%;top:7%">3</u><u style="left:83.2%;top:7%">4</u><u style="left:12.6%;top:11.9%">5</u><u style="left:72.4%;top:63%">6</u><u style="left:9%;top:82.9%">7</u><u style="left:66%;top:92.4%">8</u>
+		</div>
+		<div class="w5 t" style="padding-top:12px">
+			<ol>
+				<li><b>The machine.</b> ‹ and › step through them; the name opens the list of all 105.</li>
+				<li><b>Colour</b> of the Track, one of ten.</li>
+				<li><b>Step pages.</b> A click past the length makes the Track longer. Right-click to copy or paste a page.</li>
+				<li><b>Length</b>, 1 to 64 steps. <b>Double</b> repeats the steps to twice the length.</li>
+				<li><b>The sections.</b> Blue makes the sound, orange shapes it, magenta colours it, violet moves it. Click a title to open the section whole.</li>
+				<li><b>+n more</b>: values that did not fit. It opens the section too.</li>
+				<li><b>The steps.</b> Click for a hit, right-click for a Lock. Green marks the step playing.</li>
+				<li><b>The pads.</b> Click one to show its Track.</li>
+			</ol>
+		</div>
+		<div class="t w12 blue"><h3>Drop a file</h3><p>A WAV, AIFF or FLAC dropped on <b>voice</b> puts the Track on the Sampler. Dropped on <b>layer</b>, it plays along with the machine.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="sections" data-line="Voice, filter, amp, drives, LFOs" data-group="track">
+	<h2>Sections</h2><p>What each one does to a Track</p>
+	<div class="body">
+		<div class="t w4 blue"><h3>Voice</h3>
+			<p>The machine's own values: page 15 lists the machines. Every voice adds:</p>
+			<dl style="margin-top:8px"><dt>pitch</dt><dd>The note played, where the machine has one</dd><dt>chokes</dt><dd>Tracks this one cuts when it hits: a closed hat on an open one</dd><dt>vel target</dt><dd>A value that velocity moves, by <b>vel amt</b></dd></dl></div>
+		<div class="t w4 blue"><h3>Layer</h3>
+			<p>A sample played with the machine on each hit, with its own <b>tune</b>, <b>start</b>, <b>length</b>, <b>loop</b>, <b>level</b>, envelope and bit reduction (<b>br</b>). <b>offset</b> delays it. <b>key track</b> has it follow the pitch.</p></div>
+		<div class="t w4 orange"><h3>Filter <em>9 types</em></h3>
+			<p>Multimode, window, state variable, equalizer, lowpass 4, legacy LP/HP and two combs. Its envelope moves the cutoff by <b>env amt</b>; <b>key track</b> has the cutoff follow the note.</p></div>
+		<div class="t w4 orange"><h3>Amp <em>AHD or ADSR</em></h3>
+			<p><b>Level</b>, <b>pan</b> and <b>accent</b>, the boost of an accented hit. With <b>amp env</b> off the machine keeps its own decay.</p></div>
+		<div class="t w4 orange"><h3>EQ <em>4 types</em></h3>
+			<p>Cuts (high-pass and low-pass), peak, 3 band, fine cuts. <b>Place</b> puts it before or after the filter.</p></div>
+		<div class="t w4 magenta"><h3>Drive 1, drive 2 <em>9 types</em></h3>
+			<p>Saturate, distort, downsample, DAC, overdrive, bit reduce and more, each with <b>amount</b> and <b>mix</b>. <b>Place</b> sets it before or after the filter.</p></div>
+		<div class="t w4 magenta"><h3>Sends</h3>
+			<p>How much goes to the delay, reverb, chorus and phaser, all four at once if you like. <b>Out</b> sends the Track to main or to one of 15 separate outputs.</p></div>
+		<div class="t w8 violet"><h3>LFO 1, LFO 2</h3>
+			<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px"><dl>
+				<dt>target</dt><dd>What it moves. Click <b>assign</b>, then the value</dd>
+				<dt>depth</dt><dd>How far, up or down</dd>
+				<dt>rate</dt><dd>A note length with <b>sync</b>, else Hz</dd>
+				<dt>feel</dt><dd>Straight, dotted, triplet</dd></dl><dl>
+				<dt>wave</dt><dd>Triangle, sine, square, saw, exponential, ramp, random</dd>
+				<dt>trig mode</dt><dd><b>free</b> runs on; <b>trig</b> restarts at each hit; <b>hold</b> samples a value at each hit; <b>one</b> and <b>half</b> play one cycle or half of it</dd>
+				<dt>on track</dt><dd>Another Track to move instead</dd></dl></div></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="focus" data-line="A section or the machines, whole" data-group="track">
+	<h2>Focus</h2><p>A section opened whole, and the list of machines</p>
+	<div class="body">
+		<div class="w6"><div class="shot"><img src="../images/lockstep-focus.png" alt="The filter, opened"></div></div>
+		<div class="w6"><div class="shot"><img src="../images/lockstep-machines.png" alt="The machine list"></div></div>
+		<div class="t w3 orange"><h3>Open a section</h3><p>Click its title. All its values appear, over a drawing of what they do. The dots at the right turn its pages. Click the title again, or press Esc, to close it.</p></div>
+		<div class="t w3 violet"><h3>Aim an LFO</h3><p>Click <b>assign</b> on LFO 1 or 2. Every value it can move waits for a click: that one becomes its target.</p></div>
+		<div class="t w3"><h3>Pick a machine</h3><p>Click its name. The list shows the families by column. A click loads a machine and its own defaults; the Track's steps stay.</p></div>
+		<div class="t w3 blue"><h3>Listen</h3><p>With the voice open, click its drawing to hear a hit without the sequencer. On Hyper FM, the drawing also lists 16 sounds to start from.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="samples" data-line="The Sampler, slices, the layer" data-group="track">
+	<h2>Samples</h2><p>Your own sounds, on the Sampler or as a layer over any machine</p>
+	<div class="body">
+		<div class="t w6 blue"><h3>Load one</h3>
+			<ol class="tight">
+				<li>Drop a WAV, AIFF or FLAC on <b>voice</b>, or choose the machine <b>SAMPLER</b> and pick a file in the Library.</li>
+				<li>Click <b>VOICE</b> to open it and see the waveform.</li>
+				<li>Set <b>start</b>, <b>length</b> and <b>tune</b>.</li>
+			</ol><p>The set keeps the sample. Moving or deleting the file changes nothing.</p></div>
+		<div class="t w6 blue"><h3>Grain</h3>
+			<dl><dt>12-bit</dt><dd>An early drum machine's sampler, with hold, bit crush and repeats</dd>
+				<dt>vintage</dt><dd>The same player, with your choice of <b>bits</b>, <b>companding</b> and <b>output lpf</b></dd>
+				<dt>clean</dt><dd>Hi-fi, with the six modes below</dd></dl></div>
+		<div class="t w6 blue"><h3>Modes of the clean grain</h3>
+			<dl><dt>oneshot</dt><dd>From start, for its length, once or looped</dd>
+				<dt>grid</dt><dd>Cut in 4 to 64 equal slices; <b>slice</b> picks the one played</dd>
+				<dt>slice</dt><dd>The same with slices you place yourself</dd>
+				<dt>repitch</dt><dd>Fitted to 1 to 16 bars, its pitch following the tempo</dd>
+				<dt>stretch</dt><dd>Fitted to 1 to 16 bars, its pitch kept</dd>
+				<dt>werp</dt><dd>Short segments read across it over 1 to 8 bars, at the tempo</dd></dl>
+			<p><b>Play</b> goes forward or in reverse, looped or not. Lock <b>slice</b> on a few steps to rearrange a break.</p></div>
+		<div class="t w6 blue"><h3>Place slices</h3>
+			<p>In mode <b>slice</b>, on the waveform:</p>
+			<dl style="margin-top:8px"><dt>click</dt><dd>Adds a mark</dd><dt>drag</dt><dd>Moves it</dd><dt>double-click</dt><dd>Removes it</dd><dt>grid</dt><dd>Starts over with 2 to 64 equal slices</dd></dl></div>
+		<div class="t w6 blue"><h3>Layer</h3><p>Click <b>LAYER</b>, then <b>load</b>. <b>Clear</b> takes the sample out. The layer goes through the Track's filter, drives and sends with the machine.</p></div>
+		<div class="t w6 lock"><h3>A sample per step</h3><p>Choose steps with the right button, open the voice or the layer, and click <b>lock sample</b>. The Library opens: point at a sound to hear it, double-click to give it to those steps.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="locks" data-line="A value for one step" data-group="track">
+	<h2>Locks</h2><p>A step can hold its own value of almost any parameter</p>
+	<div class="body">
+		<div class="w7 shot"><img src="../images/lockstep-locks.png" alt="Steps 1 and 11 chosen, three values locked">
+			<u style="left:7.4%;top:82.9%">1</u><u style="left:48.6%;top:7%">2</u><u style="left:14%;top:18.2%">3</u><u style="left:69%;top:82.9%">4</u>
+		</div>
+		<div class="t w5 lock">
+			<h3>Lock a value</h3>
+			<ol>
+				<li><b>Right-click a step.</b> Right-click more, or drag across them with the right button. A red bar marks the ones chosen.</li>
+				<li>The page turns red at the top: from here, <b>what you change goes to those steps</b> and no others.</li>
+				<li><b>Drag a value.</b> It turns red: it is locked. Double-click it to remove the Lock.</li>
+				<li>A dash per section shows <b>where a step holds Locks</b>, in that section's colour.</li>
+			</ol>
+			<p>Press <b>Esc</b>, or click elsewhere on the page, to go back to the Track.</p>
+		</div>
+		<div class="t w4 lock"><h3>Without a hit</h3><p>An empty step takes Locks too: they change the sound still ringing from the last hit.</p></div>
+		<div class="t w4 lock"><h3>Slide</h3><p>With <b>slide</b> on (page 10), the step's Locks glide to the next hit's values.</p></div>
+		<div class="t w4 quiet"><h3>What cannot be locked</h3><p>The machine and the output. Removing a hit removes its Locks.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="pattern" data-line="16 Tracks of steps" data-group="pattern">
+	<h2>Pattern page</h2><p>The 16 Tracks' steps, and 128 patterns in 8 banks</p>
+	<div class="body">
+		<div class="w7 shot"><img src="../images/lockstep-pattern.png" alt="The Pattern page">
+			<u style="left:3.6%;top:10.9%">1</u><u style="left:20%;top:6.8%">2</u><u style="left:47%;top:6.8%">3</u><u style="left:83%;top:6.8%">4</u><u style="left:6.5%;top:19.5%">5</u><u style="left:91.6%;top:77.6%">6</u><u style="left:96%;top:77.6%">7</u>
+		</div>
+		<div class="t w5" style="padding-top:12px">
+			<ol class="tight">
+				<li><b>The pattern.</b> ‹ and › go to those in use. Its name opens all 128: a click plays one when the current one ends.</li>
+				<li><b>Copy</b>, <b>paste</b> (a second click confirms) and <b>duplicate</b>, into the next empty one. <b>Midi</b>: drag it into your DAW, or click to save a file.</li>
+				<li><b>Swing</b>, 50 to 80 %: how late the even steps play.</li>
+				<li><b>Length</b>: <b>auto</b> takes whole bars that hold the longest Track. Click for a fixed one, up to 512 steps. <b>Double all</b> repeats every Track.</li>
+				<li><b>A row.</b> Its number opens the Track; right-click it to copy, paste, clear or shift the row. Its name selects it.</li>
+				<li><b>A Track's length</b>, 1 to 64.</li>
+				<li><b>Its scale</b>, from 1/8 to twice the speed.</li>
+			</ol>
+		</div>
+		<div class="t w4 green"><h3>Polymeter</h3><p>Give one Track 12 steps and another 16: each loops on its own length until the pattern starts again.</p></div>
+		<div class="t w4"><h3>In the list, right-click</h3><p>Play next, copy, paste, duplicate, add to the chain, import and export a pattern as a file.</p></div>
+		<div class="t w4 lock"><h3>Across Tracks</h3><p>Right-click steps on any rows to choose them together, then set them all in <b>STEP</b>, on the next page.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="steps" data-line="Velocity, ratchets, conditions" data-group="pattern">
+	<h2>Steps</h2><p>How a step plays: its velocity, its timing, and when it plays at all</p>
+	<div class="body">
+		<div class="w12"><div class="shot crop" style="height:132px"><img src="../images/lockstep-step.png" alt="STEP, for steps 3 and 7 of Track 4" style="width:1560px;left:0;top:-640px"></div></div>
+		<div class="t w4 lock"><h3>Set steps</h3><p>On the Pattern page, right-click the steps to choose. <b>STEP</b> appears at the bottom; what you set goes to every step chosen. Double-click a value to reset it.</p></div>
+		<div class="t w4"><h3>On the step itself</h3>
+			<dl><dt>x4</dt><dd>4 ratchets</dd><dt>&gt;&ensp;~</dt><dd>Accent, slide</dd><dt>‹&ensp;›</dt><dd>Early, late</dd><dt>50%&ensp;1:2</dt><dd>Its condition</dd></dl></div>
+		<div class="t w4 green"><h3>Fill</h3><p>Set some steps to <b>fill</b>, and the ones they replace to <b>not fill</b>. Click <b>fill</b> in the top bar to switch between the two.</p></div>
+		<div class="t w6"><h3>Values</h3>
+			<dl><dt>velocity</dt><dd>1 to 127</dd>
+				<dt>note</dt><dd><b>track</b>, the Track's own, or a note</dd>
+				<dt>length</dt><dd>When the note is released. <b>inf</b>: never</dd>
+				<dt>micro</dt><dd>Early or late, by up to 23/24 of a step</dd>
+				<dt>ratchets</dt><dd>1 to 8 hits in the step</dd>
+				<dt>rate</dt><dd><b>spread</b> over the step, or a fixed speed</dd>
+				<dt>ratchet vel</dt><dd>Rising or falling across the ratchets</dd>
+				<dt>accent, slide</dt><dd>The Track's accent; Locks that glide</dd></dl></div>
+		<div class="t w6"><h3>Condition</h3>
+			<dl><dt>always</dt><dd>Every time</dd>
+				<dt>99 % to 1 %</dt><dd>By chance</dd>
+				<dt>1:2 to 8:8</dt><dd>The first time of two, up to the eighth of eight</dd>
+				<dt>fill</dt><dd>While fill is on</dd>
+				<dt>pre</dt><dd>If the last condition on this Track passed</dd>
+				<dt>nei</dt><dd>If the last condition on the Track above passed</dd>
+				<dt>1st</dt><dd>Only the first time the pattern plays</dd></dl>
+			<p class="m">fill, pre, nei and 1st each have a <b>not</b>.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="chain, live" data-line="Patterns in a row, recording" data-group="pattern">
+	<h2>Chain and live</h2><p>Patterns one after another, and playing instead of drawing</p>
+	<div class="body">
+		<div class="t w6"><h3>Chain <em class="m">at the foot of the Pattern page</em></h3>
+			<ol>
+				<li>Click <b>+</b> and pick a pattern. Repeat, up to 64 entries.</li>
+				<li>Click an entry's number to play it 1 to 8 times.</li>
+				<li>Click <b>fill</b> on an entry to play it with the fill steps.</li>
+				<li>Click the word after <b>chain</b> to switch it on.</li>
+			</ol>
+			<dl style="margin-top:10px"><dt>reorder</dt><dd>Drag an entry</dd><dt>remove</dt><dd>Its <b>x</b>, or drag it out</dd><dt>empty</dt><dd>Right-click <b>chain</b></dd></dl></div>
+		<div class="t w6 lock"><h3>Live</h3>
+			<ol>
+				<li>Click <b>live</b> in the top bar and press play in your DAW.</li>
+				<li>Play notes 36 to 51. Each lands on the nearest step, with its velocity and how early or late it was.</li>
+				<li>Turn a value: it is locked on each step that goes by. Your DAW's automation records the same way.</li>
+				<li>Click <b>live</b> again to stop recording.</li>
+			</ol>
+			<p>Everything goes into the pattern playing. Nothing is recorded while the DAW is stopped.</p></div>
+		<div class="t w4 green"><h3>Change pattern from the DAW</h3><p>Automate the parameter <b>Pattern</b>, or send a program change: 0 is A01, 127 is H16. The new pattern starts at the end of the current one.</p></div>
+		<div class="t w4 green"><h3>Change Kit with a pattern</h3><p>Library, <b>kits</b>: choose a Kit and click <b>load at</b> with the pattern's name. That pattern then loads the Kit whenever it starts.</p></div>
+		<div class="t w4 green"><h3>Take a pattern out</h3><p>Drag <b>midi</b> from the Pattern page onto a DAW track: the notes come out as a clip. Locks stay in Lockstep, as MIDI notes cannot hold them.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="mix" data-line="Levels, sends, outputs" data-group="mix">
+	<h2>Mix page</h2><p>The 16 Tracks' levels and sends, the four effects and the master</p>
+	<div class="body">
+		<div class="w7 shot"><img src="../images/lockstep-mix.png" alt="The Mix page">
+			<u style="left:6.5%;top:19.5%">1</u><u style="left:26.9%;top:12.2%">2</u><u style="left:43.8%;top:12.2%">3</u><u style="left:52.4%;top:12.2%">4</u><u style="left:85%;top:12.2%">5</u><u style="left:96%;top:15.7%">6</u><u style="left:3.8%;top:79.4%">7</u><u style="left:70.4%;top:79.2%">8</u>
+		</div>
+		<div class="t w5" style="padding-top:12px">
+			<ol>
+				<li><b>A row per Track.</b> Its number opens the Track; its name selects it.</li>
+				<li><b>Level.</b> Drag the white tick on the meter.</li>
+				<li><b>Pan</b>, left to right.</li>
+				<li><b>Sends</b> to the four effects.</li>
+				<li><b>Out</b>: main, or a separate output 1 to 15 of your DAW.</li>
+				<li><b>M</b> mutes, <b>S</b> solos. When some are on, a word in the head clears them all.</li>
+				<li><b>An effect.</b> Its type, its output, the two values you reach for most. The title opens the rest.</li>
+				<li><b>The master</b>: compressor, drive and volume.</li>
+			</ol>
+		</div>
+		<div class="t w12 green"><h3>Record Tracks apart</h3><p>Set <b>out</b> to a number on the Tracks you want, then add Lockstep's outputs in your DAW: in Live, <b>Audio From</b> on an audio track, then the plug-in's output. Such a Track still feeds the effects.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="effects" data-line="Delay to master, value by value" data-group="mix">
+	<h2>Effects</h2><p>Four effects every Track can send to, and the master they end in</p>
+	<div class="body">
+		<div class="w5 shot"><img src="../images/lockstep-mix-focus.png" alt="The reverb, opened"></div>
+		<div class="w7" style="display:grid;gap:22px;align-content:start">
+			<div class="t magenta"><h3>Open an effect</h3><p>On the Mix page, click its title. Its types stand beside the name, its values below, and under them <b>sent by</b>: how much each Track sends to it. Click the title again, or press Esc, to close it.</p></div>
+			<div class="t magenta"><h3>In time</h3><p>The delay, the chorus and the phaser have a <b>sync</b> word: on, their time or rate is a note length at the tempo.</p></div>
+			<div class="t magenta"><h3>One into another</h3><p>The stereo delay has <b>to reverb</b>; the wide chorus has <b>to delay</b> and <b>to reverb</b>.</p></div>
+		</div>
+		<div class="t w3 magenta"><h3>Delay</h3><dl><dt>dub echo</dt><dd>A filter and a modulation in its repeats</dd><dt>stereo dly</dt><dd>Ping-pong and width</dd></dl></div>
+		<div class="t w3 magenta"><h3>Reverb</h3><p>Gated verb, which <b>gate</b> cuts short; lush verb and dense verb, with a shelf that shapes the decay.</p></div>
+		<div class="t w3 magenta"><h3>Chorus</h3><p>Classic, vibrato, slow sweep, bucket brigade, multi voice, wide chorus.</p></div>
+		<div class="t w3 magenta"><h3>Phaser</h3><p>Phaser, flanger, 90s rack. The rack adds a delay of its own and a sample and hold.</p></div>
+		<div class="t w12"><h3>Master</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px" class="three"><p><b>Compressor:</b> threshold, ratio, attack, release, makeup, mix, and <b>sc filter</b>, which filters what it listens to.</p><p><b>Drive:</b> overdrive or analog. <b>Volume</b> comes last.</p><p>Off by default. Moving the compressor or the drive turns it on; the bar shows the <b>gain reduction</b>.</p></div></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="library" data-line="Kits, sounds, your folders" data-group="library">
+	<h2>Library page</h2><p>Find a sound, hear it, put it on a Track</p>
+	<div class="body">
+		<div class="w6"><div class="shot"><img src="../images/lockstep-library.png" alt="The Library page, on the machines">
+			<u style="left:6.2%;top:16%">1</u><u style="left:25.4%;top:6.4%">2</u><u style="left:71.4%;top:6.4%">3</u><u style="left:15.4%;top:19.6%">4</u><u style="left:36.4%;top:12.4%">5</u><u style="left:66%;top:92.2%">6</u>
+		</div></div>
+		<div class="t w6" style="padding-top:12px">
+			<ol>
+				<li><b>What to look in</b>: five lists, and filters below them.</li>
+				<li><b>Search</b> by name.</li>
+				<li><b>Listen</b>: on, a row you click plays.</li>
+				<li><b>A row.</b> Double-click it to load it on the selected Track.</li>
+				<li><b>A column's name</b> sorts by it.</li>
+				<li><b>The pads.</b> Drag a row onto one, or click a row and then a pad.</li>
+			</ol>
+		</div>
+		<div class="t w4 blue"><h3>Kits</h3><p>All 16 sounds and the mix, in 64 Slots.</p><dl style="margin-top:8px"><dt>save new</dt><dd>Into the first empty Slot</dd><dt>save here</dt><dd>Over the Kit chosen</dd><dt>load at</dt><dd>With a pattern (page 11)</dd></dl><p>Loading replaces the 16 Tracks, so it asks for a second click. Import and export share a Kit as a file.</p></div>
+		<div class="t w4 blue"><h3>Track sounds, machines, samples</h3><p><b>Track sounds</b>: <b>save track</b> keeps one Track's sound, for any Track of any set.</p><p><b>Machines</b>: the 105, by type or family.</p><p><b>Samples</b>: every sample at hand, by type. Click a sample's type to correct it.</p></div>
+		<div class="t w4 blue"><h3>Locker <em class="m">your own samples</em></h3><dl><dt>add folder</dt><dd>Reads a folder where it is</dd><dt>import pack</dt><dd>Copies one into the Locker</dd><dt>rename</dt><dd>Click a chosen folder again</dd><dt>remove</dt><dd>Forgets a folder. Of an imported pack it erases the copy, never your files</dd></dl></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="machines" data-line="The 105, by family" data-group="library">
+	<h2>Machines</h2><p>105 in 11 families, any of them on any Track</p>
+	<div class="body">
+		<div class="w12 fam" style="border-top:2px solid var(--blue);padding-top:10px">
+			<div><h4>basic</h4>silence<br>sine<br>noise<br>impulse<h4>modern digi</h4>punch kick<br>digi snare<br>shiny cym<br>tonal perc<br>old snare<br>old clap<br>toy synth<br>bit synth<br><span class="no">duo sample</span></div>
+			<div><h4>circuit</h4><span class="own">round kick</span><br><span class="own">ana snare</span><br><span class="own">ana tom</span><br>room clap<br><span class="own">ana rim</span><br>cowbell<br>tight hat<br>open hat<br>ana cymbal<br>maracas<br>claves<br><span class="own">ana tom 2</span><br>dirty kick<br>sine snare</div>
+			<div><h4>analog</h4>hard thump<br>noise kick<br>phase kick<br>toy kick<br>soft kick<br>snap kick<br>body kick<br>twin snare<br>beat snare<br>warp snare<br>snap snare<br>body snare<br>click rim<br>ring rim<br>twin osc</div>
+			<div><h4>&nbsp;</h4>raw osc<br>chip arp<br>six closed<br>six open<br>six cymbal<br>duo bell<br>ring hat<br>ring open<br>ring crash<br>ring bell<br>band ride<br>beat hat<br>tuned hat<br>noise gen<br>click hit</div>
+			<div><h4>analog perc</h4>burst clap<br>deep tom<br>sweep tom<h4>va drums</h4>va drum<br>va snare<br>va cymbal<br>va hihat<h4>sampler</h4>sampler</div>
+			<div><h4>fm perc</h4>fm kick<br>fm snare<br>fm tom<br>fm clap<br>fm rim<br>fm cowbell<br>fm hat<br>fm cymbal</div>
+			<div><h4>fm drums</h4>fmd kick<br>fmd snare<br>fmd metal<br>fmd perc<br>fmd tone<br><span class="no">fmd chord</span><h4>hyper fm</h4>hyper fm</div>
+			<div><h4>physical</h4><span class="own">real kick</span><br><span class="own">real snare</span><br><span class="own">real tom</span><br><span class="own">mallet</span><br>shaker<br><span class="own">real rim</span><br>real ride<br>real crash<br>real hat</div>
+			<div><h4>crunch 12</h4><span class="no">lofi kick</span><br><span class="no">lofi snare</span><br><span class="no">lofi hitom</span><br><span class="no">lofi lotom</span><br><span class="no">lofi clap</span><br><span class="no">lofi rim</span><br><span class="no">lofi cow</span><br><span class="no">lofi hat</span></div>
+			<div><h4>&nbsp;</h4><span class="no">lofi open</span><br><span class="no">lofi ride</span><br><span class="no">lofi crash</span><br><span class="no">lofi brush</span><br><span class="no">lofi tamb</span><br><span class="no">lofi tri</span><br><span class="no">lofi shake</span><br><span class="no">lofi bongo</span></div>
+		</div>
+		<div class="t w4 quiet"><h3>● plays on Lockstep's own waves</h3><p>It sounds its own way out of the box, and as the original with your flash image (page 1).</p></div>
+		<div class="t w4 quiet"><h3>○ silent out of the box</h3><p>The Crunch 12 machines play your flash image's samples. <b>Duo sample</b> and <b>fmd chord</b> read data that Lockstep does not include.</p></div>
+		<div class="t w4 blue"><h3>Hear them all</h3><p>Library, <b>machines</b>: pick a type at the left, such as <b>kick</b>, turn <b>listen</b> on and click down the rows.</p></div>
+	</div>
+</section>
+
+<section class="sheet" data-name="host" data-line="MIDI, outputs, latency, files" data-group="host">
+	<h2>In your DAW</h2><p>MIDI, automation, outputs, timing, and what to check when nothing sounds</p>
+	<div class="body">
+		<div class="w3 fig" style="border-top:2px solid var(--green);padding-top:14px"><div class="big">1.84<small>ms</small></div><p>from a note to its sound at 44.1 kHz: 81 samples, every hit alike. The DAW is told, and lines it up.</p></div>
+		<div class="w3 fig" style="border-top:2px solid var(--green);padding-top:14px"><div class="big">16<small>outputs</small></div><p>in stereo: main and out 1 to 15</p></div>
+		<div class="w3 fig" style="border-top:2px solid var(--green);padding-top:14px"><div class="big">36&#8211;51<small>notes</small></div><p>for Tracks 1 to 16, on any channel</p></div>
+		<div class="w3 fig" style="border-top:2px solid var(--green);padding-top:14px"><div class="big">128<small>patterns</small></div><p>by the Pattern parameter or program change 0 to 127</p></div>
+		<div class="t w6"><h3>Automation</h3><p>Every value of the sound is a parameter of the plug-in, named for its Track: <b>T01 Filter Cutoff</b>, <b>T16 Level</b>. A Track's machine and its chokes are not automated.</p><p>64 parameters without a Track in their name, from <b>Machine 1</b> to <b>L2 Feel</b>, follow the Track shown, in banks of eight: map them once to a controller's knobs, and they turn whichever Track you look at.</p></div>
+		<div class="t w6"><h3>What a set keeps</h3><p>The Kit as it sounds now, every pattern, the chain, and the samples in use. Opening the set on another computer needs only the plug-in, and the flash image where a machine reads it.</p><p>A sound you changed goes into the Bank or the Track sounds only when you save it there.</p></div>
+		<div class="t w12 lock"><h3>Nothing sounds?</h3>
+			<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 32px"><dl class="wide"><dt>the steps stand still</dt><dd>Press play in your DAW: the sequencer runs with it, even at its own tempo.</dd><dt>one Track is silent</dt><dd>Its machine may need data (page 15). Check M and S on the Mix page, and its level.</dd></dl><dl class="wide"><dt>Track plays, no sound</dt><dd>The Track may go to a separate output: set <b>out</b> to main.</dd><dt>everything is silent</dt><dd>Check the sample rate: 44.1, 48, 88.2, 96 or 192 kHz.</dd></dl></div></div>
+		<div class="t w12 quiet"><p class="m">Lockstep is free software under the GNU AGPL v3: source, credits and licence at github.com/c0remusic/Lockstep. It is not affiliated with Elektron, Erica Synths or The Usual Suspects. "Elektron" and "Machinedrum" are trademarks of Elektron Music Machines MAQ AB, used only to name the hardware.</p></div>
+	</div>
+</section>
+
+<script>
+// The frame every sheet has, as the editor's: the top bar, the chapter's head, the 16 chapters on 16 steps
+const sheets = [...document.querySelectorAll('.sheet[data-name]')];
+const groups = ['start', 'track', 'pattern', 'mix', 'library', 'host'];
+sheets.forEach((s, i) => s.id = 'p' + (i + 1));
+sheets.forEach((s, i) => {
+	const head = document.createElement('div');
+	head.className = 'head';
+	head.innerHTML = `<span class="num">${i + 1}</span>`;
+	head.append(s.querySelector('h2'), s.querySelector('h2 + p') || s.querySelector(':scope > p'));
+	s.prepend(head);
+	const first = g => '#' + sheets.find(x => x.dataset.group === g).id;
+	s.insertAdjacentHTML('afterbegin', `<div class="bar"><a class="logo" href="#top"><i></i><i></i><b>LOCKSTEP</b></a><nav>${
+		groups.map(g => `<a href="${first(g)}"${g === s.dataset.group ? ' class="on"' : ''}>${g}</a>`).join('')
+	}</nav><span class="ver">manual 1.0</span></div>`);
+	s.insertAdjacentHTML('beforeend', `<div class="steps">${
+		sheets.map((x, k) => `<a href="#p${k + 1}"${k === i ? ' class="on"' : ''}><i></i><span>${k + 1} ${x.dataset.name}</span></a>`).join('')
+	}</div>`);
+});
+document.querySelector('.pads').innerHTML = sheets.map((s, i) =>
+	`<a href="#p${i + 1}"><b>${i + 1}</b><span>${s.dataset.name}</span><em>${s.dataset.line}</em></a>`).join('');
+</script>
+</body>
+</html>

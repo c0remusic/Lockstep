@@ -5,6 +5,9 @@ DAW or from its own sequencer.
 
 ![Lockstep's Track page: Track 1's voice, filter, amp, drives, sends and LFOs, its steps and the 16 Tracks](docs/images/lockstep-track.png)
 
+**[Read the manual (PDF)](docs/Lockstep-manual.pdf)**: 16 pages drawn like the plug-in, from the first beat to every
+gesture.
+
 ## Machines
 
 Every Track picks its machine from one Library, sorted by family under names of its own:
@@ -36,12 +39,25 @@ Every Hit sounds a fixed 81 samples (1.84 ms) after its note at 44.1 kHz, with n
 |---|---|---|
 | ![The Pattern page: 16 Tracks of steps and the step's locks](docs/images/lockstep-pattern.png) | ![The Mix page: the Tracks' levels and sends, the four send effects and the master](docs/images/lockstep-mix.png) | ![The Library page: the machines, sortable, with the Tracks that play them](docs/images/lockstep-library.png) |
 
+### Parameter locks
+
+A step can hold its own value of almost any parameter. Locks have no page of their own: they are set on the Track page.
+
+1. Right-click one or more steps under the parameters (or drag across them with the right button). They get a red bar,
+   and the header says `LOCK STEPS`.
+2. Turn any value whose name has gone red: it is locked on those steps alone, and shown in red. Double-click it to take
+   the lock off.
+3. Press Esc to go back to the Track's own values. A step with locks keeps a small dash per section it locks, in that
+   section's colour.
+
+![The Track page with steps 1 and 11 chosen: decay, cutoff and the reverb send locked on them, in red](docs/images/lockstep-locks.png)
+
 ## You need
 
 - **Windows** x64 and a VST3 host.
 - Optionally, your own Machinedrum UW flash image (OS 1.63). Lockstep reads the sampled data of some machines from it.
-  Without it, 29 machines play whole, 5 play on waves made here, 2 play in part and the rest stay silent; the
-  plug-in says which. Elektron owns the image, so it does not come with Lockstep.
+  Without it, 77 of the 105 machines play whole, 10 play on waves made here and 18 stay silent (the 16 of Crunch 12,
+  Duo Sample and FMD Chord): the manual marks them. Elektron owns the image, so it does not come with Lockstep.
 
 ## Status
 
