@@ -1,66 +1,65 @@
-[![Lockstep: a drum machine as a plug-in. Its Track page, with steps 1 and 11 chosen and three values locked on them, in red](docs/images/readme-hero.png)](docs/Lockstep-manual.pdf)
+[![Lockstep's Track page, with steps 1 and 11 chosen and three values locked on them, in red](docs/images/readme-hero.png)](docs/Lockstep-manual.pdf)
 
-A drum instrument as a VST3. 16 Tracks, each playing one of 105 machines, edited in one window and played from your DAW
-or from its own sequencer.
+Lockstep is a 16-Track drum machine for Windows, as a VST3 instrument. It has 105 machines, a mix of synthesis and
+samples, and a step sequencer with parameter locks. You can also play it with MIDI notes 36 to 51, one per Track. At
+44.1 kHz a hit sounds 1.84 ms after its note, with no jitter.
 
 **[Download for Windows](https://github.com/c0remusic/Lockstep/releases/latest)** &nbsp;|&nbsp;
 **[Read the manual (PDF)](docs/Lockstep-manual.pdf)** &nbsp;|&nbsp; [Install](#install) &nbsp;|&nbsp; [Build](#build)
 
-![16 Tracks, 105 machines, 128 patterns, 4 send effects and a master, 1.84 ms from a note to its hit](docs/images/readme-numbers.png)
+## Parameter locks
 
-At 44.1 kHz every hit sounds 81 samples after its note, with no jitter.
-
-## Every step has its own sound
-
-Right-click a step and turn a value: that step alone takes it. Almost any parameter can be locked, on as many steps as
-you choose, and a dash in the section's colour shows which steps hold some. With slide on, the values glide to the next
-hit.
+Right-click a step, then drag a value to lock it on that step. You can choose several steps at once, and lock almost
+everything except the machine and the output. The dashes on a step show which sections it locks. With slide on, locked
+values glide to those of the next hit.
 
 ![Steps 1 and 11 chosen on Track 1: its decay locked at 70, in red, and the dashes of the Locks on step 1](docs/images/readme-locks.png)
 
-## A sequencer that varies
+## Sequencer
 
-Up to 64 steps per Track, each Track with its own length and speed. A step can play up to 8 ratchets, fall early or
-late, and wait for its turn: by chance, one time in two, only on a fill, or only if the condition before it passed.
-Patterns chain into a song, or follow your DAW's program changes.
+There are 128 patterns. Each Track has 1 to 64 steps and its own speed, so Tracks can loop at different lengths. A step
+can have up to 8 ratchets, play early or late, and carry a condition: a probability, a count such as 1:2, fill, or
+whether the last condition passed.
 
 ![The Pattern page: ten Tracks of 16 steps, with 4 ratchets on two of the closed hat's, and the values of a step](docs/images/readme-steps.png)
 
-Turn on **live** to record what you play and turn, or drag **midi** into your DAW to take the pattern out.
+A chain plays up to 64 patterns in order. **Live** records the notes you play and the values you turn, and dragging
+**midi** onto a DAW track gives you the pattern's notes as a clip.
 
-## 105 machines
+## Machines
 
-Analogue circuits, FM, physical models, digital voices and samples, in 12 families. Any of them goes on any Track.
+The 12 families cover analogue models, FM, physical models, digital voices and 12-bit samples. Any machine can go on
+any Track.
 
 ![The 105 machines by family](docs/images/readme-machines.png)
 
-The **Sampler** plays your own WAV, AIFF and FLAC files: one-shot, sliced, repitched, stretched or warped, clean or
-through a 12-bit grain. A sample can also be layered over any machine.
+The Sampler plays your WAV, AIFF and FLAC files as one-shots, slices or loops stretched to the tempo. You can also layer
+a sample over any other machine.
 
-## Shape it
+## Track sound
 
-Each Track has a filter of 9 types with its envelope, an amp, an EQ, two drives of 9 types before or after the filter,
-and two LFOs that move almost any of it in time with the DAW, or move another Track.
+After the machine come a filter (9 types) with its own envelope, an amp and an EQ. Two drives (9 types) can sit before
+or after the filter. The two LFOs run free or in time with the DAW, and can modulate another Track.
 
 ![Track 1's filter, amp, two drives and sends](docs/images/readme-sound.png)
 
-## Mix it
+## Mix and effects
 
-Every Track sends to a delay, a reverb, a chorus and a phaser, then the master compresses and drives the sum. Or give a
-Track one of 15 separate outputs and mix it in your DAW.
+Each Track has sends to a delay, a reverb, a chorus and a phaser. The master has a compressor and a drive. If you would
+rather mix in your DAW, 15 separate outputs are available besides main.
 
 ![The Mix page: the Tracks' levels, pans and sends, and the four effects](docs/images/readme-mix.png)
 
-## Find it again
+## Library
 
-One Library holds your Kits, single Track sounds, sample folders and all the machines. Click a row to hear it, drag it
-onto a pad to use it. 16 Kits and 16 patterns are there from the start.
+The Library lists Kits, sounds saved from single Tracks, your sample folders and the machines. Click a row to hear it,
+then drag it onto a pad. Lockstep opens with 16 Kits and 16 patterns.
 
 ![The Library page: the machines, by type and family](docs/images/readme-library.png)
 
-## The manual
+## Manual
 
-16 pages drawn like the plug-in, from a first beat in five minutes to every gesture.
+[The manual](docs/Lockstep-manual.pdf) is a 16-page PDF.
 
 [![Four pages of the manual: First beat, Locks, Steps and Library](docs/images/readme-manual.png)](docs/Lockstep-manual.pdf)
 
@@ -72,9 +71,10 @@ You need **Windows** x64 and a VST3 host.
 2. Put `Lockstep.vst3` in `C:\Program Files\Common Files\VST3`.
 3. Rescan the plug-ins in your DAW.
 
-**Optional: your own Machinedrum UW flash image (OS 1.63).** Lockstep reads the sampled data of some machines from it.
-Without it, 77 of the 105 machines play whole, 10 play on waves made here and 18 stay silent (the 16 of Crunch 12, Duo
-Sample and FMD Chord): the manual marks them. Elektron owns the image, so it does not come with Lockstep.
+**Optional: your own Machinedrum UW flash image (OS 1.63).** Some machines read their samples from it.
+Without it, 77 of the 105 machines work fully, 10 use replacement waves made for Lockstep, and the 16 Crunch 12 machines
+are silent. Duo Sample and FMD Chord are silent either way in version 1.0. The image belongs to Elektron and isn't
+included.
 
 ## Build
 
@@ -87,7 +87,7 @@ cmake . -B temp/cmake_lockstep -G "Visual Studio 17 2022" -DBUILD_TESTING=ON `
 cmake --build temp/cmake_lockstep --config Release -j 6 --target edDrumsPlugin_VST3
 ```
 
-The VST3 lands in `bin/plugins`.
+The build writes the VST3 to `bin/plugins`.
 
 ## Licence and credits
 
