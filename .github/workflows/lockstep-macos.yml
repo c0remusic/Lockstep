@@ -85,6 +85,18 @@ jobs:
           done
           test -z "${failed}"
 
+      # Failed one run of two there, by a rounding: how often, and where
+      - name: Repeat edDrumsAnalogTest on the Intel half
+        if: ${{ !cancelled() }}
+        run: |
+          exe="$(find build -type f -name edDrumsAnalogTest -perm +111 | head -1)"
+          failed=0
+          for n in 1 2 3 4 5 6; do
+            arch -x86_64 "${exe}" > "${RUNNER_TEMP}/again.txt" 2>&1 || { failed=$((failed + 1)); tail -1 "${RUNNER_TEMP}/again.txt"; }
+          done
+          echo "failed ${failed} of 6"
+          test "${failed}" -eq 0
+
       - name: Validate the AU
         if: ${{ !cancelled() }}
         run: |

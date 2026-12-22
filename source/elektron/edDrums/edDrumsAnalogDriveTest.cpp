@@ -232,7 +232,9 @@ namespace
 		for(int l = 0; l < Lanes; ++l)
 			move(l);
 		const uint16_t masks[] = {0xffff, 0x0ff0, 0x00f3, 0x8001, 0xf0f0};
-		int64_t compared = 0;
+		int64_t compared = 0, differ = 0;
+		double largest = 0;
+		std::string first;
 		for(int b = 0; b < 200; ++b)
 		{
 			if(b == 100)
@@ -260,11 +262,21 @@ namespace
 				for(int n = 0; n < BlockSize; ++n, ++compared)
 				{
 					const float one = alone.sample(l, in.s[n][l]);
-					require(std::memcmp(&out.s[n][l], &one, sizeof(float)) == 0,
-						"a lane among 16 is not the lane alone");
+					if(std::memcmp(&out.s[n][l], &one, sizeof(float)) == 0)
+						continue;
+					if(!differ++)
+					{
+						char where[128];
+						std::snprintf(where, sizeof(where), "block %d, lane %d, sample %d: %.9g for %.9g, its input %.9g", b, l,
+							n, static_cast<double>(out.s[n][l]), static_cast<double>(one), static_cast<double>(in.s[n][l]));
+						first = where;
+					}
+					largest = std::max(largest, std::abs(static_cast<double>(out.s[n][l]) - static_cast<double>(one)));
 				}
 			}
 		}
+		require(differ == 0, "a lane among 16 is not the lane alone: " + std::to_string(differ) + " of "
+			+ std::to_string(compared) + " samples, by " + std::to_string(largest * 1e9) + "e-9 at most; " + first);
 		std::printf("  lanes: 16 at their own DRIVEs, moved and raised, %lld samples, each the lane alone's\n",
 			static_cast<long long>(compared));
 	}
