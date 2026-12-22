@@ -116,7 +116,7 @@ ol.tight li { margin-bottom: 6px; }
 <section class="sheet cover" id="top">
 	<div class="mark"><i></i><i></i></div>
 	<h1>LOCKSTEP</h1>
-	<p class="sub"><b>Manual</b> for version 1.0, on Windows</p>
+	<p class="sub"><b>Manual</b> for version 1.1, on Windows and macOS</p>
 	<div class="row"><i class="on lk"></i><i></i><i></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on lk"></i><i></i><i class="on"></i><i></i><i></i><i class="on"></i></div>
 	<div class="pads"></div>
 </section>
@@ -125,24 +125,32 @@ ol.tight li { margin-bottom: 6px; }
 	<h2>Install</h2><p>Where the plug-in and its files go</p>
 	<div class="body">
 		<div class="t w6">
-			<h3>The plug-in</h3>
+			<h3>On Windows</h3>
 			<ol>
-				<li>Download the VST3 from <b>github.com/c0remusic/Lockstep/releases</b> and unzip it.</li>
+				<li>Download the zip from <b>github.com/c0remusic/Lockstep/releases</b> and unzip it.</li>
 				<li>Move <b>Lockstep.vst3</b> to <b>C:\Program Files\Common Files\VST3</b>. Windows asks for an administrator's permission.</li>
 				<li>Rescan the plug-ins in your DAW, then load Lockstep on a MIDI track.</li>
 			</ol>
 			<p class="m">Close the DAW first when you replace an older version: it keeps the file open.</p>
-			<p class="m">This manual describes the current source. Version 1.0 has no undo, typed values, sidechain, humanize, limiter, WAV export, per-Track MIDI export or live MIDI output.</p>
 		</div>
 		<div class="t w6">
+			<h3>On macOS <em class="m">beta</em></h3>
+			<ol>
+				<li>Download the <b>.pkg</b> from the same page and open it. It installs the VST3 and the AU.</li>
+				<li>macOS refuses it the first time, as Apple hasn't notarized it. In <b>System Settings &gt; Privacy &amp; Security</b>, click <b>Open Anyway</b> and confirm with your password.</li>
+				<li>Rescan the plug-ins in your DAW, then load Lockstep on a MIDI track.</li>
+			</ol>
+		</div>
+		<div class="t w4">
 			<h3>You need</h3>
 			<dl>
-				<dt>system</dt><dd>Windows, 64-bit</dd>
-				<dt>host</dt><dd>One that loads VST3 instruments</dd>
+				<dt>system</dt><dd>Windows, 64-bit, or macOS 11 or later, on Apple Silicon or Intel</dd>
+				<dt>host</dt><dd>One that loads VST3 instruments, or AU ones on macOS</dd>
 				<dt>sample rate</dt><dd>44.1, 48, 88.2, 96 or 192 kHz. Lockstep is silent at any other.</dd>
 			</dl>
+			<p class="m">Version 1.0 has no undo, typed values, sidechain, humanize, limiter, WAV export, per-Track MIDI export or live MIDI output.</p>
 		</div>
-		<div class="t w6 blue">
+		<div class="t w4 blue">
 			<h3>Flash image (optional)</h3>
 			<p>Without extra files, 77 machines work fully, 10 use replacement waves made for Lockstep, and 18 are silent. If you own a Machinedrum UW, its flash image (OS 1.63) gives the 16 Crunch 12 machines their samples and those 10 machines their original waves.</p>
 			<ol class="tight" style="margin-top:12px">
@@ -152,7 +160,7 @@ ol.tight li { margin-bottom: 6px; }
 			</ol>
 			<p class="m">The image belongs to Elektron and does not come with Lockstep. Page 15 marks the machines that use it.</p>
 		</div>
-		<div class="t w6">
+		<div class="t w4">
 			<h3>Your folder <em class="m">Documents\c0remusic\Lockstep</em></h3>
 			<dl class="wide">
 				<dt>Kits</dt><dd>The Bank's 64 Kits, a file each</dd>
@@ -221,7 +229,7 @@ ol.tight li { margin-bottom: 6px; }
 			<dl>
 				<dt>up, down</dt><dd>The Track before, the Track after</dd>
 				<dt>esc</dt><dd>Closes the open list or section, then deselects the steps</dd>
-				<dt>ctrl + z, y</dt><dd>Undo and redo, if your DAW passes them on</dd>
+				<dt>ctrl + z, y</dt><dd>Undo and redo (cmd on macOS), if your DAW passes them on</dd>
 				<dt>space</dt><dd>Goes to your DAW, like all other keys</dd>
 			</dl>
 		</div>

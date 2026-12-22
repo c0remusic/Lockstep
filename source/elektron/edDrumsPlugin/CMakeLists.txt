@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.15)
 # PLUGIN_MANUFACTURER_CODE and PLUGIN_CODE make, so that the sets saved before load it.
 set(ED_DRUMS_NAME "Lockstep")
 # Lockstep's own version, which the host shows and the releases tag (lockstep-vX.Y.Z)
-project(edDrumsPlugin VERSION 1.0.0)
+project(edDrumsPlugin VERSION 1.1.0)
 
 set(SOURCES edDrumsProcessor.cpp edDrumsProcessor.h edDrumsParameters.cpp edDrumsParameters.h edDrumsSampleFiles.cpp
 	edDrumsSampleFiles.h edDrumsSampleLibrary.cpp edDrumsSampleLibrary.h edDrumsKits.cpp edDrumsKits.h
