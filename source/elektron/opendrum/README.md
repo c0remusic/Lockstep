@@ -26,6 +26,7 @@ HIHAT, ported from the sound engine of a drum machine firmware that its maker pu
 - The wavetables hold a guard row of zeros (`[12][1024]`), which the interpolation reads past the last table, as the
   desktop plug-in `mcamaradev/ELABS-RLX-02-LXR02-CLONE-VST` has it; the MSVC fixes: fixed buffers in place of
   variable-length arrays, `distortion.c` without its C99 `inline`.
+- `config.h` leaves out the hardware's memory sections on macOS, whose object files refuse them.
 - Includes flattened to this folder; `stm32f7xx_hal.h` here is MModule's stand-in for the intrinsics.
 - `openDrum.h` and `openDrum.c` are MModule's: a voice in the caller's memory, its init kit, Machine 1-24.
 - 2026-11-13: `REAL_FS` is 44 100 Hz, the rate the instrument renders the voices at whatever the host's (its engine

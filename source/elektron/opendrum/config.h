@@ -85,6 +85,12 @@
 
 //typedef  uint8_t bool;
 
+#ifdef __APPLE__
+// MModule: Mach-O takes no section without its segment, and the hardware's memories are not there
+#define INDTCM
+#define INDTCMZ
+#define IN_ITCM_RAM
+#else
 // Helper to declare variable in CCM memory, pre-loaded from flash at startup
 #define INDTCM __attribute__ ((section(".dtcm")))
 
@@ -92,5 +98,6 @@
 #define INDTCMZ __attribute__ ((section(".dtcmz")))
 
 #define IN_ITCM_RAM __attribute__((section(".itcm_text")))
+#endif
 
 #endif /* CONFIG_H_ */
