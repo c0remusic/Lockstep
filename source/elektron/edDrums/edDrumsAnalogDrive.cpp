@@ -115,10 +115,10 @@ namespace elektron::drums
 		using V = __m128;
 		using I = __m128i;
 		// The low 32 bits of each lane's product, which SSE2 lacks (_mm_mullo_epi32 is SSE4.1's)
-		const auto mul = [](const I _a, const I _b)
+		const auto mul = [](const I _x, const I _y)
 		{
-			const I even = _mm_mul_epu32(_a, _b);
-			const I odd = _mm_mul_epu32(_mm_srli_epi64(_a, 32), _mm_srli_epi64(_b, 32));
+			const I even = _mm_mul_epu32(_x, _y);
+			const I odd = _mm_mul_epu32(_mm_srli_epi64(_x, 32), _mm_srli_epi64(_y, 32));
 			return _mm_unpacklo_epi32(_mm_shuffle_epi32(even, _MM_SHUFFLE(0, 0, 2, 0)),
 				_mm_shuffle_epi32(odd, _MM_SHUFFLE(0, 0, 2, 0)));
 		};
