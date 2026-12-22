@@ -39,6 +39,14 @@ namespace
 			throw std::runtime_error(_message);
 	}
 
+	// A sample written so that two that differ read differently
+	std::string exact(const float _x)
+	{
+		char s[32];
+		std::snprintf(s, sizeof(s), "%.9g", static_cast<double>(_x));
+		return s;
+	}
+
 	// The family the checks run on: the Syntakt's analog machines, then the Rytm's own
 	Family g_family = Family::SyntaktAnalog;
 	bool rytmFamily() { return g_family == Family::RytmAnalog; }
@@ -179,7 +187,7 @@ namespace
 						// the engine lets a voice go once it has ended and stayed under Silence: from there it plays 0 where the
 						// voice alone still rounds its tail down
 						require(out[n] == w || (out[n] == 0 && std::abs(w) < Engine::Silence), nameOf(m) + " through the engine differs at its sample " + std::to_string(at)
-							+ ", note at " + std::to_string(note) + ": " + std::to_string(out[n]) + " for " + std::to_string(w));
+							+ ", note at " + std::to_string(note) + ": " + exact(out[n]) + " for " + exact(w));
 						if(first < 0 && out[n] != 0)
 							first = static_cast<int>(n) - note;
 					}

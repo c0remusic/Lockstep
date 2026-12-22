@@ -11,6 +11,8 @@ permissions:
   contents: read
 
 env:
+  # Where the build leaves the two bundles
+  PRODUCTS: build/source/elektron/edDrumsPlugin/edDrumsPlugin_artefacts/Release
   TESTS: >-
     edDrumsLayerTest edDrumsAnalogDriveTest edDrumsSampleLockTest edDrumsHandoffTest edDrumsHitPreviewTest
     edDrumsAnalogTest edDrumsAmpTest edDrumsVintageTest edDrumsSequencerTest edDrumsSophieTest stFastResampleTest
@@ -34,7 +36,6 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
           -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-          -DGEARMULATOR_JUCE_PRODUCTS_ROOT="${{ github.workspace }}/build/products"
           -DBUILD_TESTING=ON
           -Dgearmulator_BUILD_JUCEPLUGIN_CLAP=OFF
           -Dgearmulator_BUILD_JUCEPLUGIN_VST2=OFF
@@ -48,10 +49,10 @@ jobs:
         run: cmake --build build --parallel 4 --target edDrumsPlugin_VST3 edDrumsPlugin_AU edDrumsScreenshots $TESTS -- -k
 
       - name: Sign ad hoc and check both architectures
+        id: sign
         run: |
           set -euo pipefail
-          products="build/products/Release"
-          for bundle in "${products}/VST3/Lockstep.vst3" "${products}/AU/Lockstep.component"; do
+          for bundle in "${PRODUCTS}/VST3/Lockstep.vst3" "${PRODUCTS}/AU/Lockstep.component"; do
             codesign --force --deep --sign - "${bundle}"
             codesign --verify --deep --strict "${bundle}"
             archs="$(lipo -archs "${bundle}/Contents/MacOS/Lockstep")"
@@ -60,6 +61,7 @@ jobs:
           done
 
       - name: Test on Apple Silicon
+        if: ${{ !cancelled() }}
         run: ctest --test-dir build -R "^($(echo $TESTS | tr ' ' '|'))$" --no-tests=error --output-on-failure
 
       - name: Test the Intel half, under Rosetta
@@ -74,6 +76,10 @@ jobs:
             else
               echo "FAILED ${t}"
               tail -40 "${RUNNER_TEMP}/${t}.x86_64.txt"
+              # Twice more: whether it fails each time, and at the same place
+              for again in 1 2; do
+                (cd "${RUNNER_TEMP}" && arch -x86_64 "${GITHUB_WORKSPACE}/${exe}" 2>&1 | tail -2) || true
+              done
               failed="${failed} ${t}"
             fi
           done
@@ -83,7 +89,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          ditto build/products/Release/AU/Lockstep.component ~/Library/Audio/Plug-Ins/Components/Lockstep.component
+          ditto "${PRODUCTS}/AU/Lockstep.component" ~/Library/Audio/Plug-Ins/Components/Lockstep.component
           killall -9 AudioComponentRegistrar || true
           auval -v aumu Eldr C0rm
 
@@ -91,10 +97,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: $(find build -type f -name edDrumsScreenshots -perm +111 | head -1) "${RUNNER_TEMP}/pages"
 
+      # Packed even when a test failed, to be looked at: the run stays red
       - name: Package
+        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         run: |
           set -euo pipefail
-          products="build/products/Release"
           version="$(sed -n 's/^project(edDrumsPlugin VERSION \(.*\))$/\1/p' source/elektron/edDrumsPlugin/CMakeLists.txt)"
           name="Lockstep-${version}-macOS-universal"
           out="${RUNNER_TEMP}/out"
@@ -103,8 +110,8 @@ jobs:
           # The installer: both bundles into /Library/Audio/Plug-Ins, never relocated to another copy
           root="${RUNNER_TEMP}/pkgroot"
           mkdir -p "${root}/Library/Audio/Plug-Ins/VST3" "${root}/Library/Audio/Plug-Ins/Components"
-          ditto "${products}/VST3/Lockstep.vst3" "${root}/Library/Audio/Plug-Ins/VST3/Lockstep.vst3"
-          ditto "${products}/AU/Lockstep.component" "${root}/Library/Audio/Plug-Ins/Components/Lockstep.component"
+          ditto "${PRODUCTS}/VST3/Lockstep.vst3" "${root}/Library/Audio/Plug-Ins/VST3/Lockstep.vst3"
+          ditto "${PRODUCTS}/AU/Lockstep.component" "${root}/Library/Audio/Plug-Ins/Components/Lockstep.component"
           plist="${RUNNER_TEMP}/components.plist"
           pkgbuild --analyze --root "${root}" "${plist}"
           i=0
@@ -120,8 +127,8 @@ jobs:
           # The zip: the bundles, the README and the licences
           stage="${RUNNER_TEMP}/${name}"
           mkdir -p "${stage}"
-          ditto "${products}/VST3/Lockstep.vst3" "${stage}/Lockstep.vst3"
-          ditto "${products}/AU/Lockstep.component" "${stage}/Lockstep.component"
+          ditto "${PRODUCTS}/VST3/Lockstep.vst3" "${stage}/Lockstep.vst3"
+          ditto "${PRODUCTS}/AU/Lockstep.component" "${stage}/Lockstep.component"
           cp scripts/macos/README.txt NOTICE.md LICENSE.md "${stage}/"
           cp source/elektron/md/mdEngine/LICENSE "${stage}/LICENSE-AGPL.txt"
           cp source/elektron/edDrumsPlugin/resources/lockstep/fonts/OFL.txt "${stage}/Barlow-OFL.txt"
@@ -129,6 +136,7 @@ jobs:
           (cd "${out}" && shasum -a 256 *.pkg *.zip | tee SHA256.txt)
 
       - name: Upload
+        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: Lockstep-macOS-universal-${{ github.sha }}
