@@ -1,10 +1,11 @@
 [![Lockstep's Track page, with steps 1 and 11 chosen and three values locked on them, in red](docs/images/readme-hero.png)](docs/Lockstep-manual.pdf)
 
-Lockstep is a 16-Track drum machine for Windows, as a VST3 instrument. It has 105 machines, a mix of synthesis and
-samples, and a step sequencer with parameter locks. You can also play it with MIDI notes 36 to 51, one per Track. At
+Lockstep is a 16-Track drum machine for Windows, as a VST3 instrument, with a beta for macOS. It has 105 machines, a
+mix of synthesis and samples, and a step sequencer with parameter locks. You can also play it with MIDI notes 36 to 51, one per Track. At
 44.1 kHz a hit sounds 1.84 ms after its note, with no jitter.
 
 **[Download for Windows](https://github.com/c0remusic/Lockstep/releases/latest)** &nbsp;|&nbsp;
+**[Beta for macOS](https://github.com/c0remusic/Lockstep/releases/tag/lockstep-v1.0.0-macos-beta.1)** &nbsp;|&nbsp;
 **[Read the manual (PDF)](docs/Lockstep-manual.pdf)** &nbsp;|&nbsp; [Install](#install) &nbsp;|&nbsp; [Build](#build)
 
 ## Parameter locks
@@ -79,14 +80,25 @@ in Live. Page 17 of [the manual](docs/Lockstep-manual.pdf) covers the setup and 
 
 ## Install
 
-You need **Windows** x64 and a VST3 host.
+**On Windows** x64, with a VST3 host:
 
 1. [Download the zip](https://github.com/c0remusic/Lockstep/releases/latest) and unzip it.
 2. Put `Lockstep.vst3` in `C:\Program Files\Common Files\VST3`.
 3. Rescan the plug-ins in your DAW.
 
-This page and the manual describe the current source. Version 1.0 has no undo, typed values, sidechain, humanize,
-limiter, WAV export, per-Track MIDI export or live MIDI output; build from source to get them.
+**On macOS** 11 or later, on Apple Silicon or Intel, with a VST3 or AU host:
+
+1. Download the `.pkg` from the [beta's page](https://github.com/c0remusic/Lockstep/releases/tag/lockstep-v1.0.0-macos-beta.1) and open it.
+2. macOS refuses it the first time, because Apple hasn't notarized it. In System Settings > Privacy & Security, click
+   "Open Anyway" and confirm with your password.
+3. Rescan the plug-ins in your DAW.
+
+Nobody has played the macOS beta in a DAW yet: back up your set first, and
+[report what happens](https://github.com/c0remusic/Lockstep/issues).
+
+This page and the manual describe the current source. Version 1.0 for Windows has no undo, typed values,
+sidechain, humanize, limiter, WAV export, per-Track MIDI export or live MIDI output. The macOS beta has them; on
+Windows, build from source to get them.
 
 **Optional: your own Machinedrum UW flash image (OS 1.63).** Some machines read their samples from it.
 Without it, 77 of the 105 machines work fully, 10 use replacement waves made for Lockstep, and the 16 Crunch 12 machines
