@@ -907,7 +907,7 @@ namespace
 		p.setTrig(3, 10, true, 60);
 		p.step(3, 10).ratchets = 2;
 		p.setLock(0, 0, 5, 0.5f);
-		const auto bytes = Sequencer::patternMidi(p, 1);
+		const auto bytes = Sequencer::patternMidi(p, 1, {});
 
 		struct Midi { int64_t tick; int status, note, velocity; };
 		std::vector<Midi> read;
@@ -941,6 +941,156 @@ namespace
 				&& read[i].velocity == want[i].velocity;
 		check(header && same && endTick == 3840, "the file read back: " + std::to_string(read.size())
 			+ " messages, notes 36 and 39 at their ticks, a gate of 2 steps, a ratchet, micro-timing +6, the end at 3840");
+	}
+
+	// The Hits' ticks and velocities of an export, its reading above having shown the format
+	std::vector<std::pair<int64_t, int>> notesOn(const std::vector<uint8_t>& _file, const int _note)
+	{
+		std::vector<std::pair<int64_t, int>> notes;
+		int64_t tick = 0;
+		for(size_t i = 22; i < _file.size();)
+		{
+			uint32_t delta = 0;
+			while(_file[i] & 0x80)
+				delta = delta << 7 | (_file[i++] & 0x7f);
+			delta = delta << 7 | _file[i++];
+			tick += delta;
+			if(_file[i] == 0xff)
+			{
+				i += 3 + _file[i + 2];
+				continue;
+			}
+			if(_file[i] == 0x90 && _file[i + 1] == _note)
+				notes.emplace_back(tick, _file[i + 2]);
+			i += 3;
+		}
+		return notes;
+	}
+
+	void testMidiPasses()
+	{
+		std::printf("MIDI export of passes and of one Track\n");
+		Pattern p;
+		p.setTrig(0, 0, true, 100);
+		p.setTrig(2, 4, true, 80);
+		p.step(2, 4).condition = {ConditionKind::Ratio, 2, 2};
+		Sequencer::MidiExport what;
+		what.passes = 4;
+		what.track = 2;
+		const auto file = Sequencer::patternMidi(p, 1, what);
+		const auto hits = notesOn(file, 38);
+		// A pass of 16 steps is 3840 ticks: step 4 at 960 in passes 2 and 4
+		check(notesOn(file, 36).empty() && hits.size() == 2 && hits[0].first == 3840 + 960
+			&& hits[1].first == 3 * 3840 + 960, "Track 3 alone, its 2:2 step in passes 2 and 4 of 4");
+	}
+
+	void testHumanize()
+	{
+		std::printf("humanize\n");
+		Pattern p;
+		for(int i = 0; i < 16; ++i)
+			p.setTrig(0, i, true, 100);
+		Sequencer::MidiExport straight, loose;
+		straight.passes = loose.passes = 4;
+		loose.humanize[0] = 127;
+		const auto a = notesOn(Sequencer::patternMidi(p, 1, straight), 36);
+		const auto b = notesOn(Sequencer::patternMidi(p, 1, loose), 36);
+		const auto most = static_cast<int64_t>(Sequencer::HumanizeQuarters * Sequencer::MidiTicks) + 1;
+		// The first pass's first Hit may fall before the pattern's start, where nothing plays yet
+		const size_t skip = a.size() - b.size();
+		bool bounded = skip <= 1 && !b.empty();
+		size_t moved = 0, louder = 0;
+		for(size_t i = 0; bounded && i < b.size(); ++i)
+		{
+			const auto off = std::llabs(b[i].first - a[i + skip].first);
+			const int velocity = std::abs(b[i].second - 100);
+			bounded = off <= most && velocity <= Sequencer::HumanizeVelocity + 1;
+			moved += off > 0 ? 1 : 0;
+			louder += velocity > 0 ? 1 : 0;
+		}
+		check(a.size() == 64 && bounded && moved > 48 && louder > 40, std::to_string(moved) + " of 64 Hits moved and "
+			+ std::to_string(louder) + " at another velocity, within the bounds; 0 leaves them");
+
+		// The same samples whatever the blocks
+		const auto run = [&p](const int _block)
+		{
+			Sequencer s;
+			s.editPattern(0) = p;
+			s.setHumanize(0, 100);
+			std::vector<std::pair<int64_t, int>> hits;
+			Transport t;
+			t.playing = true;
+			t.bpm = 120;
+			t.sampleRate = 44100;
+			t.length = _block;
+			for(int64_t at = 0; at < 4 * 88200; at += _block)
+			{
+				t.quarters = static_cast<double>(at) * 120 / (60.0 * 44100);
+				s.process(t, g_events);
+				for(int i = 0; i < g_events.count; ++i)
+					if(g_events.events[i].trig && at + g_events.events[i].offset < 3 * 88200)
+						hits.emplace_back(at + g_events.events[i].offset, g_events.events[i].velocity);
+			}
+			return hits;
+		};
+		// HUMANIZE moved while it plays: each step once, still in the bounds
+		{
+			Sequencer s;
+			s.editPattern(0) = p;
+			Transport t;
+			t.playing = true;
+			t.bpm = 120;
+			t.sampleRate = 44100;
+			t.length = 64;
+			constexpr double StepSamples = 44100 / 8.0;
+			std::vector<int> played(16 * 16);
+			for(int64_t at = 0; at < 16 * 88200; at += t.length)
+			{
+				s.setHumanize(0, static_cast<int>(at / t.length * 53 % 128));
+				t.quarters = static_cast<double>(at) * 120 / (60.0 * 44100);
+				s.process(t, g_events);
+				for(int i = 0; i < g_events.count; ++i)
+					if(const auto step = std::lround(static_cast<double>(at + g_events.events[i].offset) / StepSamples);
+						g_events.events[i].trig && step < static_cast<long>(played.size()))
+						++played[static_cast<size_t>(step)];
+			}
+			const auto wrong = std::count_if(played.begin(), played.end(), [](const int _n) { return _n != 1; });
+			check(wrong == 0, "the amount moved at every block: " + std::to_string(wrong)
+				+ " of 256 steps not played once");
+		}
+		// A Track slowed down in the pattern: HUMANIZE at 0 leaves its next steps on the grid
+		{
+			Sequencer s;
+			s.editPattern(0) = p;
+			s.editPattern(0).trackScale[0] = StepScale::Two;
+			Transport t;
+			t.playing = true;
+			t.bpm = 120;
+			t.sampleRate = 44100;
+			t.length = 64;
+			int late = 0, played = 0;
+			for(int64_t at = 0; at < 88200; at += t.length)
+			{
+				if(at == 64 * 689)
+					s.editPattern(0).trackScale[0] = StepScale::One;
+				s.setHumanize(0, at < 64 * 689 ? 127 : 0);
+				t.quarters = static_cast<double>(at) * 120 / (60.0 * 44100);
+				s.process(t, g_events);
+				for(int i = 0; i < g_events.count && at > 64 * 1033; ++i)
+				{
+					const double sample = static_cast<double>(at + g_events.events[i].offset);
+					++played;
+					late += std::abs(sample - std::round(sample / 5512.5) * 5512.5) > 2;
+				}
+			}
+			check(played > 0 && late == 0, "a Track slowed down keeps its old amount: " + std::to_string(late) + " of "
+				+ std::to_string(played) + " steps off the grid");
+		}
+		const auto one = run(64), other = run(1000);
+		bool same = one.size() == other.size() && one.size() > 40;
+		for(size_t i = 0; same && i < one.size(); ++i)
+			same = std::llabs(one[i].first - other[i].first) <= 1 && one[i].second == other[i].second;
+		check(same, std::to_string(one.size()) + " Hits alike in blocks of 64 and of 1000");
 	}
 
 	void testCost()
@@ -1021,6 +1171,8 @@ int main()
 	testNearestStep();
 	testCriterionSix();
 	testMidiExport();
+	testMidiPasses();
+	testHumanize();
 	testCost();
 	std::printf(g_failures ? "FAILED: %d\n" : "ALL OK\n", g_failures);
 	return g_failures ? 1 : 0;

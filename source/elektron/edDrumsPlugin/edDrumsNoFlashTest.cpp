@@ -20,6 +20,7 @@
 
 #include "edDrumsEditor.h"
 #include "edDrumsProcessor.h"
+#include "edDrumsTestEnv.h"
 #include "edDrumsTestSupport.h"
 #include "mdVoiceDsp.h"
 #include "mdVoiceInternal.h"

@@ -42,7 +42,12 @@ namespace elektron::drums
 		}
 		juce::Rectangle<float> nameBox(const int _t)
 		{
-			return {vx(M + 30), vy(rowY(_t)), v25(colX(1) - M - 38), v25(RowH)};
+			return {vx(M + 30), vy(rowY(_t)), v25(colX(1) - M - 38 - 34), v25(RowH)};
+		}
+		// M and S at the row's head's right, before its steps
+		juce::Rectangle<float> muteSoloBox(const int _t, const int _which)
+		{
+			return {vx(colX(1) - 40 + (_which ? 17.0f : 0.0f)), vy(rowY(_t)), v25(17), v25(RowH)};
 		}
 		juce::Rectangle<float> lengthBox(const int _t) { return {vx(colX(11) - 4), vy(rowY(_t)), v25(26), v25(RowH)}; }
 		juce::Rectangle<float> doubleBox(const int _t)
@@ -87,7 +92,8 @@ namespace elektron::drums
 		{
 			return wordHitV25(vx(M + 76), vy(78), Painter::widthV25(patternName(_index), 18, 600), 18);
 		}
-		const char* const ActionNames[]{"copy", "paste", "duplicate", "midi"};
+		// (The last the passes MIDI writes, at its widest)
+		const char* const ActionNames[]{"copy", "paste", "duplicate", "midi", "8 passes"};
 		juce::Rectangle<float> actionBox(const int _index, const int _action)
 		{
 			float x = M + 76 + Painter::widthV25(patternName(_index), 18, 600) / 0.4f + 24;
@@ -145,7 +151,7 @@ namespace elektron::drums
 		const Range StepRanges[]{{1, 127, false}, {-1, 127, false}, {0, SeqSteps * GateUnits, false}, {-23, 23, true},
 			{1, 8, false},
 			{0, 16, false}, {-64, 63, true}, {0, 0, false}, {0, 1, false}, {0, 1, false}};
-		constexpr int VCondition = 7, VAccent = 8, VSlide = 9;
+		constexpr int VNote = 1, VCondition = 7, VAccent = 8, VSlide = 9;
 		bool isWord(const int _v) { return _v >= VCondition; }
 		int highOf(const int _v)
 		{
@@ -158,50 +164,12 @@ namespace elektron::drums
 			return juce::String(names[_n % 12]) + juce::String(_n / 12 - 1);
 		}
 		juce::String signedText(const int _v) { return (_v > 0 ? "+" : "") + juce::String(_v); }
-		// A step's marks on its trig (patternRows()): its condition, its ratchets, accent, slide, micro
-		juce::String marksOf(const Step& _s)
-		{
-			juce::StringArray m;
-			const auto& c = _s.condition;
-			switch(c.kind)
-			{
-			case ConditionKind::Always: break;
-			case ConditionKind::Probability: m.add(juce::String(c.a) + "%"); break;
-			case ConditionKind::Ratio: m.add(juce::String(c.a) + ":" + juce::String(c.b)); break;
-			case ConditionKind::Fill: m.add("fill"); break;
-			case ConditionKind::NotFill: m.add("!fill"); break;
-			case ConditionKind::Pre: m.add("pre"); break;
-			case ConditionKind::NotPre: m.add("!pre"); break;
-			case ConditionKind::Nei: m.add("nei"); break;
-			case ConditionKind::NotNei: m.add("!nei"); break;
-			case ConditionKind::First: m.add("1st"); break;
-			case ConditionKind::NotFirst: m.add("!1st"); break;
-			}
-			if(_s.ratchets > 1)
-				m.add("x" + juce::String(_s.ratchets));
-			if(_s.accent)
-				m.add(">");
-			if(_s.slide)
-				m.add("~");
-			if(_s.timing)
-				m.add(juce::String::fromUTF8(_s.timing > 0 ? "\xe2\x80\xba" : "\xe2\x80\xb9"));
-			return m.joinIntoString(" ");
-		}
-		uint64_t hashStep(uint64_t _h, const Step& _s)
-		{
-			_h = mix(_h, static_cast<uint64_t>(_s.trig) | static_cast<uint64_t>(_s.accent) << 1
-				| static_cast<uint64_t>(_s.slide) << 2 | static_cast<uint64_t>(_s.ratchets) << 3
-				| static_cast<uint64_t>(_s.velocity) << 8 | static_cast<uint64_t>(_s.note) << 16
-				| static_cast<uint64_t>(_s.gate) << 24 | static_cast<uint64_t>(static_cast<uint8_t>(_s.timing)) << 40
-				| static_cast<uint64_t>(_s.ratchetRate) << 48);
-			return mix(_h, static_cast<uint64_t>(_s.condition.kind) | static_cast<uint64_t>(_s.condition.a) << 8
-				| static_cast<uint64_t>(_s.condition.b) << 16
-				| static_cast<uint64_t>(static_cast<uint8_t>(_s.ratchetVelocity)) << 24);
-		}
 	}
 
 	juce::Rectangle<int> PatternPage::numberArea(const int _track) const { return m_host.toPx(numberBox(_track)); }
 	juce::Rectangle<int> PatternPage::nameArea(const int _track) const { return m_host.toPx(nameBox(_track)); }
+	juce::Rectangle<int> PatternPage::muteArea(const int _track) const { return m_host.toPx(muteSoloBox(_track, 0)); }
+	juce::Rectangle<int> PatternPage::soloArea(const int _track) const { return m_host.toPx(muteSoloBox(_track, 1)); }
 	juce::Rectangle<int> PatternPage::stepArea(const int _track, const int _i) const
 	{
 		return m_host.toPx(cellBox(_track, _i));
@@ -297,7 +265,8 @@ namespace elektron::drums
 	void PatternPage::trackMenu(const int _track, const juce::Rectangle<float> _r)
 	{
 		// The pattern playing's Track _track: COPY; PASTE the Track copied over it, with its steps and Locks; CLEAR;
-		// SHIFT, each step one later, the last first, inside the Track's length, Locks with their step
+		// SHIFT, each step one later, the last first, inside the Track's length, Locks with their step; its MIDI and
+		// its sound as files
 		juce::StringArray items{"copy track"};
 		std::vector<std::function<void()>> acts{[this, _track]
 		{
@@ -316,7 +285,7 @@ namespace elektron::drums
 		}
 		items.add("clear track");
 		acts.emplace_back([this, _track] { m_host.editPattern([_track](Pattern& _p) { _p.clearTrack(_track); }); });
-		items.add(juce::String::fromUTF8("shift âº"));
+		items.add(juce::String::fromUTF8("shift \xe2\x80\xba"));
 		acts.emplace_back([this, _track]
 		{
 			const Pattern from = m_host.pattern();
@@ -338,6 +307,10 @@ namespace elektron::drums
 				}
 			});
 		});
+		items.add("export midi...");
+		acts.emplace_back([this, _track] { m_host.exportFile(PageHost::Export::Midi, _track); });
+		items.add("export wav...");
+		acts.emplace_back([this, _track] { m_host.exportFile(PageHost::Export::Wav, _track); });
 		m_host.select(_r.getX(), _r.getBottom(), items, [](int) { return false; },
 			[acts](const int _i) { acts[static_cast<size_t>(_i)](); });
 	}
@@ -538,11 +511,28 @@ namespace elektron::drums
 					m_host.openTrack(t);
 			};
 			m_host.addHit(std::move(number));
+			// ... and dragged it is the Track's MIDI file
 			Hit name;
 			name.r = nameBox(t);
-			name.keepsLocks = true;
 			name.click = [this, t] { m_host.showTrack(t); };
-			m_host.addHit(std::move(name));
+			m_host.addFileHit(std::move(name), PageHost::Export::Midi, t);
+			for(int which = 0; which < 2; ++which)
+			{
+				Hit box;
+				box.r = muteSoloBox(t, which);
+				box.keepsLocks = true;
+				box.click = [this, t, which]
+				{
+					processor().editSequencer([&](Sequencer& _s)
+					{
+						if(which)
+							_s.setSolo(t, !_s.solo(t));
+						else
+							_s.setMute(t, !_s.mute(t));
+					});
+				};
+				m_host.addHit(std::move(box));
+			}
 			Hit length;
 			length.r = lengthBox(t);
 			dragNumber(length, [this, t] { return m_host.pattern().trackLength[static_cast<size_t>(t)]; },
@@ -575,13 +565,15 @@ namespace elektron::drums
 			};
 			m_host.addHit(std::move(scale));
 
-			// What a row shows that changes without a layout: its colour and machine; its steps, their marks and
-			// Locks, the step playing (its green line under the row); its length and scale
+			// What a row shows that changes without a layout: its colour and machine, whether it sounds; its steps,
+			// their marks and Locks, the step playing (its green line under the row); its length and scale
 			m_host.watch(rowHeadBox(t),
 				[this, t, machine = m_host.trackParameter("machine", t)]
 				{
-					return mix(static_cast<uint64_t>(processor().trackColour(t)),
-						static_cast<uint64_t>(choiceOf(*machine)));
+					const auto& s = processor().sequencer();
+					return mix(mix(static_cast<uint64_t>(processor().trackColour(t)),
+						static_cast<uint64_t>(choiceOf(*machine))),
+						(s.mute(t) ? 1u : 0u) | (s.solo(t) ? 2u : 0u) | (quiet(s, t) ? 4u : 0u));
 				});
 			m_host.watch(rowStepsBox(t).withHeight(v25(RowH + 4)).expanded(v25(1), 0), [this, t]
 			{
@@ -675,7 +667,7 @@ namespace elektron::drums
 	{
 		// STEP's values, live while steps are chosen: the first's shown, an edit written to every one. A number
 		// dragged up (240 px its range's square root's share of 127, Shift five times finer), the wheel a unit, a
-		// double-click a new step's; a word: CONDITION its list, ACCENT and SLIDE a click
+		// double-click a new step's, the right button typing it; a word: CONDITION its list, ACCENT and SLIDE a click
 		if(m_host.chosenSteps().empty())
 			return;
 		for(int v = 0; v < StepValues; ++v)
@@ -703,10 +695,27 @@ namespace elektron::drums
 			else
 			{
 				hit.cursor = juce::MouseCursor::UpDownResizeCursor;
-				hit.press = [this, current, low, high] { m_dragFrom = juce::jlimit(low, high, current()); };
+				hit.right = true;
+				hit.press = [this, v, current, low, high, r = hit.r]
+				{
+					m_dragFrom = juce::jlimit(low, high, current());
+					if(m_host.press().mods.isPopupMenu())
+					{
+						// Left as it was, or once another pattern plays, it sets nothing
+						const auto was = stepText(v, current());
+						m_host.rename({r.getX(), r.getY() + v25(22), r.getWidth(), v25(28)}, was,
+							[this, v, low, high, was, pattern = processor().currentPattern()](const juce::String& _t)
+							{
+								if(_t != was && pattern == processor().currentPattern())
+									typeStepValue(v, low, high, _t);
+							}, 31);
+					}
+				};
 				hit.drag = [this, v, low, high, current](float, float)
 				{
 					const auto& press = m_host.press();
+					if(press.mods.isPopupMenu())
+						return;
 					const float range = static_cast<float>(high - low);
 					const float from = static_cast<float>(m_dragFrom - low) / range;
 					const float move = (press.down.y - press.last.y) / v25(press.mods.isShiftDown() ? 1200.0f : 240.0f)
@@ -731,6 +740,34 @@ namespace elektron::drums
 			const auto chosen = m_host.chosenSteps();
 			return chosen.empty() ? 0 : hashStep(1, m_host.pattern().step(chosen.front().first, chosen.front().second));
 		});
+	}
+
+	void PatternPage::typeStepValue(const int _v, const int _low, const int _high, const juce::String& _text)
+	{
+		const auto chosen = m_host.chosenSteps();
+		if(chosen.empty())
+			return;
+		const int own = stepValue(_v, m_host.pattern().step(chosen.front().first, chosen.front().second));
+		const auto textOf = [this, _v](const int _i) { return stepText(_v, _i); };
+		auto found = sameText(_text, _low, _high, own, textOf);
+		// Else NOTE as a MIDI note, another as the value whose number is the nearest to the one typed: 1.5 for 1.5
+		// steps
+		if(_v == VNote)
+		{
+			if(!found)
+				found = midiNote(_text);
+			if(found)
+				setStepValue(_v, *found);
+			return;
+		}
+		const float typed = _text.getFloatValue();
+		const auto away = [&](const int _i) { return std::abs(textOf(_i).getFloatValue() - typed); };
+		if(!found && _text.containsAnyOf("0123456789"))
+			for(int i = _low; i <= _high; ++i)
+				if(textOf(i).containsAnyOf("0123456789") && (!found || away(i) < away(*found)))
+					found = i;
+		if(found)
+			setStepValue(_v, *found);
 	}
 
 	void PatternPage::draw(Painter& _p)
@@ -783,34 +820,21 @@ namespace elektron::drums
 					m_confirm = current;
 			},
 			[this] { duplicatePattern(processor().currentPattern()); },
-			[this] { m_host.exportPatternMidi(processor().currentPattern()); }};
-		for(int a = 0; a < 4; ++a)
+			[this] { m_host.exportFile(PageHost::Export::Midi, -1); }, [this] { m_host.stepMidiPasses(); }};
+		for(int a = 0; a < 5; ++a)
 		{
 			Hit action;
 			action.r = actionBox(processor().currentPattern(), a);
 			action.keepsLocks = true;
 			action.click = actions[static_cast<size_t>(a)];
-			// MIDI dragged: the pattern's MIDI file, written first into the instrument's temporary folder, dragged to
-			// the host (spec 7); the drag starts once per press
+			// MIDI dragged: the pattern's MIDI file, dragged to the host (spec 7)
 			if(a == 3)
 			{
-				auto started = std::make_shared<bool>(false);
-				action.press = [started] { *started = false; };
-				action.drag = [this, started](float, float)
-				{
-					if(*started)
-						return;
-					*started = true;
-					const int current = processor().currentPattern();
-					const auto file = processor().patternMidiForDrag(current, "Pattern " + patternName(current));
-					if(file == juce::File())
-						m_host.toast("Could not write the pattern's MIDI file", true);
-					else
-						m_host.dragFileOut(file);
-				};
 				action.cursor = juce::MouseCursor::DraggingHandCursor;
+				m_host.addFileHit(std::move(action), PageHost::Export::Midi, -1);
 			}
-			m_host.addHit(std::move(action));
+			else
+				m_host.addHit(std::move(action));
 		}
 		// The bank, the name and the actions follow the pattern playing; what is asked next, the copy, PASTE's question
 		m_host.watch({vx(M), vy(60), vx(colX(5) - 8) - vx(M), v25(46)}, [this]
@@ -1030,11 +1054,12 @@ namespace elektron::drums
 		_p.textV25(vx(M + 76), vy(78), name, 18, look::ink, 600);
 		if(m_list == List::Open)
 			_p.rect(vx(M + 76), vy(81), Painter::widthV25(name, 18, 600), v25(1), look::ink);
-		for(int a = 0; a < 4; ++a)
+		for(int a = 0; a < 5; ++a)
 		{
 			const auto b = actionBox(current, a);
 			const bool live = a != 1 || m_clip != nullptr;
-			_p.textV25(b.getX() + v25(2), vy(77), ActionNames[a], 13, live ? look::ink : look::low, 600);
+			_p.textV25(b.getX() + v25(2), vy(77), a == 4 ? passesText(m_host.midiPasses()) : ActionNames[a], 13,
+				a == 4 ? look::mid : live ? look::ink : look::low, 600);
 			if(a == 1 && m_confirm == current)
 				_p.textV25(b.getX() + v25(2), vy(98), "paste over " + name + "? click again", 13, look::ink, 500);
 		}
@@ -1186,8 +1211,8 @@ namespace elektron::drums
 		// mark a section it locks, the step playing half lit and a green line under it); its length, DOUBLE on the
 		// Track selected, its scale
 		const auto& p = m_host.pattern();
-		const juce::Colour filled{0xffF2F2EE}, filledPast{0xff5A5A58}, edge{0xff5A5A58}, edgePast{0xff1E1E1D};
-		const juce::Colour lit{0xff3A3A38};
+		const juce::Colour edge{0xff5A5A58}, edgePast{0xff1E1E1D}, lit{0xff3A3A38};
+		const auto& seq = processor().sequencer();
 		for(int t = 0; t < SeqTracks; ++t)
 		{
 			const float y = rowY(t);
@@ -1197,9 +1222,20 @@ namespace elektron::drums
 			{
 				_p.rect(vx(M), vy(y), v25(3), v25(RowH),
 					trackHue(processor().trackColour(t)).c[0].withAlpha(selected ? 1.0f : 0.45f));
-				_p.textV25(vx(M + 10), vy(y + 18), juce::String(t + 1), 14, selected ? look::ink : look::mid, 600);
+				const auto ink = quiet(seq, t) ? look::low : selected ? look::ink : look::mid;
+				_p.textV25(vx(M + 10), vy(y + 18), juce::String(t + 1), 14, ink, 600);
 				_p.textV25(vx(M + 32), vy(y + 18), fit(sentence(m_host.machineName(t)), 12, nameBox(t).getWidth()), 12,
-					selected ? look::ink : look::mid);
+					ink);
+				// M and S, on their box where on
+				for(int which = 0; which < 2; ++which)
+				{
+					const auto b = muteSoloBox(t, which).reduced(v25(1), v25(5));
+					const bool on = which ? seq.solo(t) : seq.mute(t);
+					if(on)
+						_p.rect(b.getX(), b.getY(), b.getWidth(), b.getHeight(), look::ink, v25(2));
+					_p.textV25(b.getCentreX(), vy(y + 17), which ? "S" : "M", 11, on ? look::black : look::low, 600,
+						Align::Centre);
+				}
 			}
 			for(int i = 0; i < 16; ++i)
 			{
@@ -1210,11 +1246,7 @@ namespace elektron::drums
 				const auto& s = p.step(t, n);
 				const bool past = n >= length;
 				if(s.trig)
-				{
-					_p.rect(b.getX(), b.getY(), b.getWidth(), b.getHeight(), past ? filledPast : filled, v25(3));
-					if(const auto marks = marksOf(s); marks.isNotEmpty())
-						_p.textV25(b.getX() + v25(5), b.getY() + v25(15), marks, 11, look::black, 600);
-				}
+					drawTrig(_p, b, s, past);
 				else
 				{
 					if(n == playing)

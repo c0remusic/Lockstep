@@ -9,7 +9,7 @@
 #include <initializer_list>
 #include <type_traits>
 
-#include <emmintrin.h>
+#include "elektronSimd.h"
 
 #include "elektronBlock.h"
 

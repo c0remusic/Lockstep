@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstring>
 
-#include <emmintrin.h>
+#include "elektronSimd.h"
 
 namespace elektron::drums
 {

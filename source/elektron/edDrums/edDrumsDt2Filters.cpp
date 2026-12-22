@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstring>
 
-#include <emmintrin.h>
+#include "elektronSimd.h"
 
 // Built with /fp:precise (CMakeLists.txt): the setters' float operations in their order, as the DSP runs them; under
 // /fp:fast EQUALIZER's and LEGACY's sqrt(1 - c^2) at low cutoffs would take the compiler's rounding for the DSP's

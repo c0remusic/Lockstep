@@ -87,19 +87,23 @@ namespace elektron::drums
 		juce::Rectangle<int> cellArea(const juce::String& _parameterId) const;
 		// The top bar of the v25 mockup (ticket 01 of .scratch/lockstep-v25): its four pages and the menu, the tempo's
 		// value, HOST, Main's level; where the pointer takes each, in pixels
-		enum class Bar { Track, Pattern, Mix, Library, Menu, Tempo, Host, Main, Live, Fill };
+		enum class Bar { Track, Pattern, Mix, Library, Menu, Tempo, Host, Main, Live, Fill, Undo, Redo };
 		juce::Rectangle<int> barArea(Bar _item) const;
 		// For tests: where set, a Kit's or a pattern's IMPORT and EXPORT take the file it gives for the chooser's title,
 		// no dialog opened; an empty File cancels
 		static inline std::function<juce::File(const juce::String&)> chooseFileForTests;
+		// ... and a file dragged out of the window is given to this, no drag begun
+		static inline std::function<void(const juce::File&)> dragFileForTests;
 		// Browse (ticket 07 of .scratch/lockstep-redesign): a library shown on its rows; the page itself, what it shows
 		// and its areas; the search field, the field RENAME opens over a detail's name
 		void showBrowseLibrary(int _tree);
 		const BrowsePage& browsePage() const { return m_browse; }
 		juce::TextEditor& searchField() { return m_search; }
 		juce::TextEditor& renameField() { return m_rename; }
+		int midiPasses() const override { return m_midiPasses; }
 		juce::Rectangle<int> selectorItemArea(int _item) const;
 		juce::Rectangle<int> menuSizeArea() const;	// the Menu's SIZE, its list's field
+		juce::Rectangle<int> menuPushArea() const;	// the Menu's PUSH, a click fills Live's Configure list
 		// The first step of the Track shown whose sample Lock Browse chooses, -1 for none: LOCK SAMPLE on the Track
 		// page opens Browse on the Locker's samples for the steps chosen, where the pointer over a row auditions it and
 		// a double-click or a pad locks it on them, then shows the Track page again; another page, or another Track,
@@ -124,7 +128,8 @@ namespace elektron::drums
 		void mouseUp(const juce::MouseEvent& _e) override;
 		void mouseMove(const juce::MouseEvent& _e) override;
 		void mouseWheelMove(const juce::MouseEvent& _e, const juce::MouseWheelDetails& _wheel) override;
-		// Up and down: the Track above or below (the v25 mockup), on every page
+		// Up and down: the Track above or below (the v25 mockup), on every page; Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z: the
+		// edits taken back and made again (Processor::undo), as the bar's UNDO and REDO
 		bool keyPressed(const juce::KeyPress& _key) override;
 
 		bool isInterestedInFileDrag(const juce::StringArray& _files) override;
@@ -210,11 +215,18 @@ namespace elektron::drums
 		}
 		int lockSection(const int _parameter) const override { return m_trackPage.lockSection(_parameter); }
 		void openTrack(int _track) override;
-		void exportPatternMidi(int _pattern) override;
-		void dragFileOut(const juce::File& _file) override
-		{
-			juce::DragAndDropContainer::performExternalDragDropOfFiles({_file.getFullPathName()}, false, this);
-		}
+		void exportFile(Export _what, int _track) override;
+		void addFileHit(ui::Hit _hit, Export _what, int _track) override;
+		void stepMidiPasses() override;
+		// The name of the file of the pattern playing, or of _track's part in it, without its extension
+		juce::String exportName(int _track) const;
+		void dragFileOut(Export _what, int _track);
+		// The drag to the host of a file written, while the button that asked for it is held (_held)
+		void beginFileDrag(const juce::File& _file, bool _held);
+		// The WAV under way told as it goes, and given to its drag or told once it ends
+		void followWav();
+		// The last edit taken back, or made again (_redo); false where there is none
+		bool undo(bool _redo);
 		// PageHost's: the sample chosen in Browse, or dropped from it, where the editor sends it
 		int pickingStep() const override { return pickStep(); }
 		bool pickingLayer() const override { return m_pickLayer; }
@@ -246,6 +258,11 @@ namespace elektron::drums
 		void cellUp(const ui::Cell& _cell);
 		bool lockable(const ui::Cell& _cell) const;
 		bool sectionOff(const juce::String& _section) const;
+		// The right button on a number: a field over it, the value typed set as one gesture, or locked
+		void typeValue(const ui::Cell& _cell);
+		void typed(const juce::RangedAudioParameter* _p, const juce::String& _text);
+		// The value under the press, moving
+		bool turning(const ui::Cell& _cell) const;
 		// What an LFO aims at to move a cell's parameter, None where it cannot (a cell off, a parameter no LFO reaches)
 		LfoTarget lfoTargetOf(const ui::Cell& _cell) const;
 
@@ -330,8 +347,8 @@ namespace elektron::drums
 		// parameters, then Browse chosen for its sample (m_pickLayer), which the dump does not hold
 		void importRytmSound(int _track, const juce::File& _file);
 		void layerPicked(const SampleLibrary::Entry& _entry);
-		// RENAME's field over a detail's large name
-		void placeRename(juce::Rectangle<float> _mm);
+		// RENAME's field over a detail's large name, or a value typed over its number
+		void placeRename(juce::Rectangle<float> _mm, int _px);
 		// Ticket 20, the LOCKER: ADD FOLDER (_copy false) or IMPORT PACK of a folder chosen, or dropped on Browse; the
 		// toast of a walk ended; the card of the source chosen; RENAME's field opened on _text, _done given its text
 		void chooseFolder(bool _copy) override;
@@ -340,7 +357,7 @@ namespace elektron::drums
 		void startRename(const juce::String& _text, std::function<void(const juce::String&)> _done);
 		// PageHost's: the field placed over _mm, then opened
 		void rename(juce::Rectangle<float> _mm, const juce::String& _text,
-			std::function<void(const juce::String&)> _done) override;
+			std::function<void(const juce::String&)> _done, int _px = 40) override;
 		bool renaming() const override { return m_rename.isVisible(); }
 		void endRename(bool _keep);
 		// Ticket 19: a Track sound's name asked, then saved from the Track shown; one loaded on a Track; a file chosen
@@ -371,6 +388,15 @@ namespace elektron::drums
 		uint32_t m_importsSeen = 0;			// the Processor's imports this editor told
 		juce::TextEditor m_search, m_rename;
 		std::function<void(const juce::String&)> m_renameDone;
+		Page m_renamePage = Page::Track;	// the page its field opened on, which another shuts, as another Track does
+		int m_renameTrack = 0;
+		juce::Rectangle<float> m_renameBox;	// where it is, mm, and its text's size
+		int m_renamePx = 40;
+		bool m_draggingOut = false;			// a file of ours is on its way to the host: dropped here, it is let go
+		int m_midiPasses = 1;
+		int m_wavPercent = -1;				// what followWav last told
+		juce::File m_wavDrag;				// the WAV under way asked for by a drag, and whether it is still held
+		bool m_wavDragHeld = false;
 		BrowsePage m_browse{*this};
 		juce::String m_toast;
 		double m_toastUntil = 0;

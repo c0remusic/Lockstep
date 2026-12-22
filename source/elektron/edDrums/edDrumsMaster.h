@@ -12,7 +12,7 @@
 #include <cmath>
 #include <cstdint>
 
-#include <emmintrin.h>
+#include "elektronSimd.h"
 
 #include "edDrumsAnalogDrive.h"
 #include "elektronBlock.h"
@@ -88,6 +88,38 @@ namespace elektron::drums
 
 	private:
 		Overdrive m_drive;
+	};
+
+	// A peak limiter with no look-ahead, so no latency: the gain falls at once where a sample of either side would pass
+	// Ceiling, both sides alike, and comes back in ReleaseSeconds. Under the ceiling, the samples as they came
+	class Limiter
+	{
+	public:
+		static constexpr float Ceiling = 0.966f;		// -0.3 dBFS
+		static constexpr double ReleaseSeconds = 0.08;
+
+		void setRate(const double _rate)
+		{
+			m_back = static_cast<float>(1 - std::exp(-1 / (ReleaseSeconds * _rate)));
+		}
+
+		void process(float* const _left, float* const _right, const int _count)
+		{
+			for(int i = 0; i < _count; ++i)
+			{
+				m_gain += (1 - m_gain) * m_back;
+				const float peak = std::max(std::abs(_left[i]), std::abs(_right[i]));
+				if(peak * m_gain > Ceiling)
+					m_gain = Ceiling / peak;
+				else if(m_gain > 0.99999f)
+					m_gain = 1;
+				_left[i] *= m_gain;
+				_right[i] *= m_gain;
+			}
+		}
+
+	private:
+		float m_gain = 1, m_back = 0;
 	};
 
 	class Master

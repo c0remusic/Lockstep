@@ -31,6 +31,7 @@ namespace elektron::drums
 		constexpr float PatternX = v25(1072), TempoX = v25(1204), MainX = v25(1336);
 		// LIVE and FILL before the pattern (ticket 08 of .scratch/lockstep-v25: Seq's, moved here)
 		constexpr float LiveX = v25(976), FillX = v25(1020);
+		constexpr float UndoX = v25(856), RedoX = v25(904);
 		constexpr float TempoValueX = TempoX + v25(44), HostX = TempoX + v25(80), MainValueX = MainX + v25(166);
 		const juce::Rectangle<float> MainMeter{MainX + v25(36), v25(23), v25(120), v25(4)};
 		// Where each of _words starts on a row from _x, each after the last at its semibold width and _gap: measured
@@ -240,6 +241,10 @@ namespace elektron::drums
 			return wordHitV25(LiveX, BarValueBase, Painter::widthV25("live", ValuePx, 600), ValuePx);
 		case Bar::Fill:
 			return wordHitV25(FillX, BarValueBase, Painter::widthV25("fill", ValuePx, 600), ValuePx);
+		case Bar::Undo:
+			return wordHitV25(UndoX, BarValueBase, Painter::widthV25("undo", ValuePx, 600), ValuePx);
+		case Bar::Redo:
+			return wordHitV25(RedoX, BarValueBase, Painter::widthV25("redo", ValuePx, 600), ValuePx);
 		}
 		return {};
 	}
@@ -260,6 +265,8 @@ namespace elektron::drums
 		m_search.setIndents(juce::roundToInt(2.4f * scale()), juce::roundToInt(0.6f * scale()));
 		m_rename.setBounds(toPx({cx(16), 24.6f, 8 * Col - 4, 6.4f}));
 		m_rename.applyFontToAllText(font, true);
+		if(m_rename.isVisible())
+			placeRename(m_renameBox, m_renamePx);
 		m_rename.setIndents(juce::roundToInt(2.4f * scale()), juce::roundToInt(0.6f * scale()));
 		repaint();
 	}
@@ -326,7 +333,7 @@ namespace elektron::drums
 			buildSelector();
 		m_search.setVisible(m_page == Page::Browse && !m_menu);
 		if(m_rename.isVisible()
-			&& (m_menu || m_page != Page::Browse))
+			&& (m_menu || m_page != m_renamePage || (m_page != Page::Browse && m_track != m_renameTrack)))
 			endRename(false);
 		for(auto& r : m_regions)
 			r.last = r.state();
@@ -429,6 +436,7 @@ namespace elektron::drums
 
 	void Editor::tick(const double _seconds)
 	{
+		followWav();
 		// A Track shown by Push's Track relay
 		showTrack(m_processor.shownTrack());
 		// A Track's light falls by 0.8 each 30th of a second once its voice stops, whatever the frames' rate
@@ -581,6 +589,15 @@ namespace elektron::drums
 			};
 			addHit(std::move(fill));
 		}
+		// The last edit of the patterns or the chain taken back, and made again
+		for(const bool again : {false, true})
+		{
+			Hit back;
+			back.r = barBox(again ? Bar::Redo : Bar::Undo);
+			back.keepsLocks = true;
+			back.click = [this, again] { undo(again); };
+			addHit(std::move(back));
+		}
 		// Main: master_volume, its value after its meter, dragged like an encoder (the longer way of the gesture, 60 mm
 		// for the whole range, Shift a tenth as far), a double-click back to its default; one host gesture
 		{
@@ -609,10 +626,11 @@ namespace elektron::drums
 			addHit(std::move(main));
 		}
 		// What the bar shows that changes without a layout: the pattern, the tempo and HOST, Main's level; its meter
-		watch({LiveX - 1, 0, MainMeter.getX() - LiveX, BarBottom - 1}, [this]
+		watch({UndoX - 1, 0, MainMeter.getX() - UndoX, BarBottom - 1}, [this]
 		{
 			uint64_t h = mix(static_cast<uint64_t>(m_processor.currentPattern()), hostTempo() ? 1 : 0);
-			h = mix(h, (m_processor.live() ? 1 : 0) + (m_processor.sequencer().fill() ? 2 : 0));
+			h = mix(h, (m_processor.live() ? 1 : 0) + (m_processor.sequencer().fill() ? 2 : 0)
+				+ (m_processor.canUndo() ? 4 : 0) + (m_processor.canRedo() ? 8 : 0));
 			return mix(h, static_cast<uint64_t>(std::lround(shownTempo())));
 		});
 		watch(MainMeter.expanded(0.5f), [this]
@@ -664,6 +682,9 @@ namespace elektron::drums
 			if(on)
 				_p.rect(x, BarValueBase + v25(3), Painter::widthV25(word, ValuePx, 600), v25(1), look::ink);
 		}
+		// UNDO and REDO, dim where there is nothing to take back
+		_p.textV25(UndoX, BarValueBase, "undo", ValuePx, m_processor.canUndo() ? look::ink : look::low, 600);
+		_p.textV25(RedoX, BarValueBase, "redo", ValuePx, m_processor.canRedo() ? look::ink : look::low, 600);
 		_p.textV25(PatternX, BarValueBase, "pattern", ValuePx, look::mid);
 		_p.textV25(PatternX + v25(50), BarValueBase, screen::patternName(m_processor.currentPattern()), ValuePx,
 			look::ink, 600);
@@ -763,7 +784,7 @@ namespace elektron::drums
 			for(const int s : chosen)
 				steps.add(juce::String(s + 1));
 			const auto title = (chosen.size() > 1 ? "LOCK STEPS " : "LOCK STEP ") + steps.joinIntoString(", ");
-			p.textV25(v25(16 + 5 * 132) - PageDX, v25(77) - PageDY, title, 13, colour::lock, 600);
+			p.textV25(v25(16 + 5 * 132 + 20) - PageDX, v25(77) - PageDY, title, 13, colour::lock, 600);
 		}
 		if(m_toastUntil > 0)
 		{
@@ -779,11 +800,24 @@ namespace elektron::drums
 
 	void Editor::mouseDown(const juce::MouseEvent& _e)
 	{
-		// The right button presses only what takes it (the Track page's steps)
+		// What a press edits is one step of UNDO
+		m_processor.splitUndo();
+		m_wavDragHeld = false;
+		// The right button presses only what takes it (the Track page's steps), and types a number
 		if(_e.mods.isPopupMenu())
 		{
 			const int under = hitAt(toMm(_e.position));
-			if(under < 0 || !m_hits[static_cast<size_t>(under)].right)
+			if(under < 0)
+				return;
+			const auto& hit = m_hits[static_cast<size_t>(under)];
+			if(hit.cell >= 0)
+			{
+				const auto cell = m_cells[static_cast<size_t>(hit.cell)];
+				endRename(true);
+				typeValue(cell);
+				return;
+			}
+			if(!hit.right)
 				return;
 		}
 		// A click beside RENAME's field keeps its name: the editor takes no focus from it
@@ -842,7 +876,7 @@ namespace elektron::drums
 		m_press.down = m_press.last = mm;
 		m_press.mods = _e.mods;
 		const auto& hit = m_hits[static_cast<size_t>(found)];
-		if(_e.getNumberOfClicks() >= 2 && samePage && hit.doubleClick)
+		if(_e.getNumberOfClicks() >= 2 && samePage && hit.doubleClick && !_e.mods.isPopupMenu())
 		{
 			// A copy: a double click that shows another Track lays out again, which frees the hits
 			const auto doubleClick = hit.doubleClick;
@@ -909,6 +943,7 @@ namespace elektron::drums
 
 	void Editor::mouseUp(const juce::MouseEvent&)
 	{
+		m_wavDragHeld = false;
 		if(m_press.hit < 0)
 			return;
 		const auto hit = m_hits[static_cast<size_t>(m_press.hit)];
@@ -951,6 +986,15 @@ namespace elektron::drums
 		{
 			showTrack((m_track + (_key == juce::KeyPress::upKey ? 15 : 1)) % 16);
 			return true;
+		}
+		// Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z); with nothing to take back they go on to the host, whose undo they are
+		if(_key.getModifiers().isCommandDown())
+		{
+			const auto code = juce::CharacterFunctions::toUpperCase(static_cast<juce::juce_wchar>(_key.getKeyCode()));
+			// From a field with nothing left to take back, it takes no edit back
+			if(code == 'Z' || code == 'Y')
+				return m_rename.hasKeyboardFocus(true) || m_search.hasKeyboardFocus(true)
+					|| undo(code == 'Y' || _key.getModifiers().isShiftDown());
 		}
 		// Escape closes the topmost of what is open: a list or the menu, then a focus or the machine list, then ASSIGN
 		// armed, then the steps in edit. With nothing open it goes on to the host
@@ -1121,6 +1165,111 @@ namespace elektron::drums
 		const auto* p = _cell.parameter;
 		return {p->convertTo0to1(static_cast<float>(60 - _cell.bound)),
 			p->convertTo0to1(static_cast<float>(60 + _cell.bound))};
+	}
+
+	bool Editor::turning(const Cell& _cell) const
+	{
+		if(m_press.hit < 0 || !m_press.moved || m_press.hit >= static_cast<int>(m_hits.size()))
+			return false;
+		const int pressed = m_hits[static_cast<size_t>(m_press.hit)].cell;
+		return pressed >= 0 && &m_cells[static_cast<size_t>(pressed)] == &_cell;
+	}
+
+	void Editor::typeValue(const Cell& _cell)
+	{
+		if(!_cell.parameter || _cell.off || _cell.isList() || _cell.format == Cell::Format::Chokes
+			|| sectionOff(_cell.section))
+			return;
+		// Over its number, as drawCell writes it: the field's text starts 2.4 mm in; its size in Px, 1.2 to a pixel of
+		// the v25 mockup
+		juce::Rectangle<float> r;
+		int px = 31;
+		switch(_cell.look)
+		{
+		case Cell::Look::Value:
+			r = {_cell.x, _cell.y + v25(22), _cell.w, v25(28)};
+			break;
+		case Cell::Look::Tick:
+			r = _cell.area().removeFromRight(v25(68));
+			px = 18;
+			break;
+		case Cell::Look::Line:
+			r = _cell.area();
+			px = 18;
+			break;
+		case Cell::Look::Thin:
+			r = {_cell.x + 58.0f / 3 - 2.4f, _cell.y + 8, 60, static_cast<float>(_cell.px) / 3 + 2};
+			px = _cell.px;
+			break;
+		default:
+			return;
+		}
+		float value = _cell.normalised();
+		lockOf(_cell, value);
+		// Left as it was, it sets nothing; nor does a Lock once another pattern plays, whose steps those are not
+		const auto done = [this, p = _cell.parameter, was = _cell.valueText(value), locks = !lockSteps().empty(),
+			pattern = m_processor.currentPattern()](const juce::String& _text)
+		{
+			if(_text != was && (!locks || pattern == m_processor.currentPattern()))
+				typed(p, _text);
+		};
+		rename(r, _cell.valueText(value), done, px);
+	}
+
+	void Editor::typed(const juce::RangedAudioParameter* _p, const juce::String& _text)
+	{
+		// The layout may have changed while the value was typed: its cell found again
+		const auto at = std::find_if(m_cells.begin(), m_cells.end(), [_p](const Cell& _c)
+		{
+			return _c.parameter == _p && _c.visible;
+		});
+		if(at == m_cells.end())
+			return;
+		m_press = {};
+		cellDown(*at);	// PITCH takes the TUNE it holds
+		const auto cell = *at;
+		auto& p = *cell.parameter;
+		const auto& range = p.getNormalisableRange();
+		const auto [low, high] = cellRange(cell);
+		const auto set = [&, low = low, high = high](const float _normalised)
+		{
+			cellSet(cell, juce::jlimit(low, high, _normalised));
+		};
+		const bool number = _text.containsAnyOf("0123456789");
+		if(dynamic_cast<const juce::AudioParameterFloat*>(&p))
+		{
+			if(number || _text.equalsIgnoreCase("off"))
+				set(p.getValueForText(_text.toLowerCase()));
+			return;
+		}
+		const auto normalisedOf = [&](const int _v) { return p.convertTo0to1(static_cast<float>(_v)); };
+		if(const auto same = screen::sameText(_text, juce::roundToInt(range.start), juce::roundToInt(range.end),
+			juce::roundToInt(p.convertFrom0to1(m_press.value)),
+			[&](const int _v) { return cell.valueText(normalisedOf(_v)); }))
+		{
+			set(normalisedOf(*same));
+			return;
+		}
+		if(!number)
+			return;
+		// PAN as a number either side of the centre, left with an L or a minus; PITCH as a MIDI note; else as the host
+		// reads it, a number with a unit in that unit
+		if(cell.format == Cell::Format::Pan)
+		{
+			const int n = std::min(_text.retainCharacters("0123456789").getIntValue(), 64);
+			set(normalisedOf(juce::jlimit(0, 127, _text.containsAnyOf("lL-") ? 64 - n : 64 + n)));
+			return;
+		}
+		if(cell.format == Cell::Format::Pitch)
+		{
+			if(const auto note = screen::midiNote(_text))
+				set(normalisedOf(*note));
+			return;
+		}
+		std::optional<parameters::UnitsShown> units;
+		if(_text.containsAnyOf("hHzZsSkK"))
+			units.emplace();
+		set(p.getValueForText(_text.toLowerCase()));
 	}
 
 	void Editor::cellUp(const Cell& _cell)
@@ -1453,6 +1602,8 @@ namespace elektron::drums
 
 	bool Editor::isInterestedInFileDrag(const juce::StringArray& _files)
 	{
+		if(m_draggingOut)
+			return false;
 		for(const auto& f : _files)
 			if(isSampleFile(f) || (m_page == Page::Track && isSoundDump(f))
 				|| (m_page == Page::Browse && juce::File(f).isDirectory()))
@@ -1731,6 +1882,8 @@ namespace elektron::drums
 
 	void Editor::startRename(const juce::String& _text, std::function<void(const juce::String&)> _done)
 	{
+		m_renamePage = m_page;
+		m_renameTrack = m_track;
 		m_renameDone = std::move(_done);
 		m_rename.setText(_text, false);
 		m_rename.setVisible(true);
@@ -1750,6 +1903,7 @@ namespace elektron::drums
 		resized();		// the field back in its place
 		if(_keep && text.isNotEmpty())
 			done(text);
+		m_processor.splitUndo();	// apart from what the click that ended it edits
 		repaint();
 	}
 
@@ -1796,21 +1950,150 @@ namespace elektron::drums
 		repaint();
 	}
 
-	void Editor::exportPatternMidi(const int _pattern)
+	bool Editor::undo(const bool _redo)
 	{
-		const auto name = "Pattern " + screen::patternName(_pattern) + ".mid";
-		m_chooser = std::make_unique<juce::FileChooser>("Export the pattern as MIDI",
-			juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(name), "*.mid");
+		const int changed = _redo ? m_processor.redo() : m_processor.undo();
+		if(changed < 0)
+			return false;
+		const int track = changed - Processor::SoundEdit;
+		const juce::String what = changed < SeqPatterns ? "pattern " + screen::patternName(changed)
+			: changed == SeqPatterns ? juce::String("the chain")
+			: track < Tracks ? "the sound of Track " + juce::String(track + 1) : juce::String("the Kit");
+		toast((_redo ? "Redone: " : "Undone: ") + what);
+		pageChanged();
+		return true;
+	}
+
+	void Editor::stepMidiPasses()
+	{
+		m_midiPasses = m_midiPasses >= 8 ? 1 : m_midiPasses * 2;
+		pageChanged();
+	}
+
+	juce::String Editor::exportName(const int _track) const
+	{
+		const auto pattern = "Pattern " + screen::patternName(m_processor.currentPattern());
+		return _track < 0 ? pattern : pattern + " Track " + juce::String(_track + 1) + " " + machineName(_track);
+	}
+
+	void Editor::exportFile(const Export _what, const int _track)
+	{
+		const bool midi = _what == Export::Midi;
+		const auto write = [this, midi, _track, pattern = m_processor.currentPattern()](const juce::File& _chosen)
+		{
+			if(_chosen == juce::File())
+				return;
+			const auto file = _chosen.withFileExtension(midi ? "mid" : "wav");
+			const bool running = !midi && m_processor.wavPercent() >= 0;
+			const bool written = midi ? m_processor.exportPatternMidi(pattern, file, _track, m_midiPasses)
+				: m_processor.startTrackWav(pattern, _track, m_midiPasses, file);
+			if(running)
+				toast("Another WAV is being exported", true);
+			else if(midi || !written)
+				toast(written ? "Exported " + file.getFileName() : "Could not write " + file.getFileName(), !written);
+			repaint();
+		};
+		const juce::String title = midi ? "Export as MIDI" : "Export as WAV";
+		if(chooseFileForTests)
+		{
+			write(chooseFileForTests(title));
+			return;
+		}
+		const auto name = juce::File::createLegalFileName(exportName(_track)) + (midi ? ".mid" : ".wav");
+		m_chooser = std::make_unique<juce::FileChooser>(title,
+			juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(name),
+			midi ? "*.mid" : "*.wav");
+		juce::Component::SafePointer<Editor> self(this);
 		m_chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-			| juce::FileBrowserComponent::warnAboutOverwriting, [this, _pattern](const juce::FileChooser& _c)
+			| juce::FileBrowserComponent::warnAboutOverwriting, [self, write](const juce::FileChooser& _c)
 			{
-				const auto file = _c.getResult();
-				if(file == juce::File())
-					return;
-				const auto mid = file.withFileExtension("mid");
-				const bool written = m_processor.exportPatternMidi(_pattern, mid);
-				toast(written ? "Exported " + mid.getFileName() : "Could not write " + mid.getFileName(), !written);
+				if(self)
+					write(_c.getResult());
 			});
+	}
+
+	void Editor::addFileHit(Hit _hit, const Export _what, const int _track)
+	{
+		// The drag starts once per press, the file written first
+		auto started = std::make_shared<bool>(false);
+		_hit.press = [started, press = std::move(_hit.press)]
+		{
+			*started = false;
+			if(press)
+				press();
+		};
+		_hit.drag = [this, started, _what, _track](float, float)
+		{
+			if(*started || m_press.mods.isPopupMenu())
+				return;
+			*started = true;
+			dragFileOut(_what, _track);
+		};
+		_hit.keepsLocks = true;
+		addHit(std::move(_hit));
+	}
+
+	void Editor::dragFileOut(const Export _what, const int _track)
+	{
+		const int pattern = m_processor.currentPattern();
+		if(_what == Export::Wav && m_processor.wavPercent() >= 0)
+		{
+			toast("Another WAV is being exported", true);
+			return;
+		}
+		const auto file = _what == Export::Midi
+			? m_processor.patternMidiForDrag(pattern, exportName(_track), _track, m_midiPasses)
+			: m_processor.startWavForDrag(pattern, _track, m_midiPasses, exportName(_track));
+		if(file == juce::File())
+			toast("The file to drag could not be written", true);
+		else if(_what == Export::Midi)
+			beginFileDrag(file, true);
+		else
+		{
+			// Dragged once rendered (followWav)
+			m_wavDrag = file;
+			m_wavDragHeld = true;
+		}
+	}
+
+	void Editor::followWav()
+	{
+		const int percent = m_processor.wavPercent();
+		if(percent >= 0 && (percent != m_wavPercent || m_toastUntil <= 0))
+			toast("Exporting the WAV: " + juce::String(percent) + " %");
+		m_wavPercent = percent;
+		const auto done = m_processor.takeWav();
+		if(!done)
+			return;
+		m_wavPercent = -1;
+		const bool dragged = done->file == m_wavDrag;
+		m_wavDrag = juce::File();
+		if(!done->written)
+			toast("Could not write " + done->file.getFileName(), true);
+		else if(dragged)
+			beginFileDrag(done->file, m_wavDragHeld);
+		else
+			toast("Exported " + done->file.getFileName());
+	}
+
+	void Editor::beginFileDrag(const juce::File& _file, const bool _held)
+	{
+		if(dragFileForTests)
+			dragFileForTests(_file);
+		// Let go while the file was made: nothing to drag any more
+		else if(!_held || !juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+			toast(_file.hasFileExtension("mid") ? juce::String("Drag it again") : "Written to Lockstep's folder, "
+				+ juce::String(Processor::ExportsFolder) + ": " + _file.getFileName());
+		else
+		{
+			juce::Component::SafePointer<Editor> self(this);
+			m_draggingOut = juce::DragAndDropContainer::performExternalDragDropOfFiles({_file.getFullPathName()}, false,
+				this, [self]
+				{
+					if(self)
+						self->m_draggingOut = false;
+				});
+		}
 	}
 
 	void Editor::chooseFile(const juce::String& _title, const juce::String& _pattern, const bool _save,

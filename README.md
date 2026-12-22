@@ -23,8 +23,9 @@ whether the last condition passed.
 
 ![The Pattern page: ten Tracks of 16 steps, with 4 ratchets on two of the closed hat's, and the values of a step](docs/images/readme-steps.png)
 
-A chain plays up to 64 patterns in order. **Live** records the notes you play and the values you turn, and dragging
-**midi** onto a DAW track gives you the pattern's notes as a clip.
+A chain plays up to 64 patterns in order. **Live** records the notes you play and the values you turn. Drag **midi**
+onto a DAW track to get the pattern's notes, or one Track's, as a clip; drag **wav** to get a Track as audio. The
+sequencer can also send its notes to your DAW while it plays.
 
 ## Machines
 
@@ -39,14 +40,15 @@ a sample over any other machine.
 ## Track sound
 
 After the machine come a filter (9 types) with its own envelope, an amp and an EQ. Two drives (9 types) can sit before
-or after the filter. The two LFOs run free or in time with the DAW, and can modulate another Track.
+or after the filter. The two LFOs run free or in time with the DAW, and can modulate another Track. A Track can duck
+under the hits of any other.
 
 ![Track 1's filter, amp, two drives and sends](docs/images/readme-sound.png)
 
 ## Mix and effects
 
-Each Track has sends to a delay, a reverb, a chorus and a phaser. The master has a compressor and a drive. If you would
-rather mix in your DAW, 15 separate outputs are available besides main.
+Each Track has sends to a delay, a reverb, a chorus and a phaser. The master has a compressor, a drive and a limiter.
+If you would rather mix in your DAW, 15 separate outputs are available besides main.
 
 ![The Mix page: the Tracks' levels, pans and sends, and the four effects](docs/images/readme-mix.png)
 
@@ -82,6 +84,9 @@ You need **Windows** x64 and a VST3 host.
 1. [Download the zip](https://github.com/c0remusic/Lockstep/releases/latest) and unzip it.
 2. Put `Lockstep.vst3` in `C:\Program Files\Common Files\VST3`.
 3. Rescan the plug-ins in your DAW.
+
+This page and the manual describe the current source. Version 1.0 has no undo, typed values, sidechain, humanize,
+limiter, WAV export, per-Track MIDI export or live MIDI output; build from source to get them.
 
 **Optional: your own Machinedrum UW flash image (OS 1.63).** Some machines read their samples from it.
 Without it, 77 of the 105 machines work fully, 10 use replacement waves made for Lockstep, and the 16 Crunch 12 machines

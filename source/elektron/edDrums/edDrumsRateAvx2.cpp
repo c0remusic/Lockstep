@@ -1,7 +1,7 @@
 // edDrumsRate.h's AVX2 kernels, this file alone built with /arch:AVX2, called only where fastFir() says the CPU runs them
 #include "edDrumsRate.h"
 
-#if defined(_M_X64) || defined(__x86_64__)
+#ifdef __AVX2__	// not in a universal macOS binary, nor off x64
 #include <immintrin.h>
 
 namespace elektron::drums::rate

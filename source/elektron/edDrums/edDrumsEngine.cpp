@@ -8,7 +8,7 @@
 #include <utility>
 #include <type_traits>
 
-#include <emmintrin.h>
+#include "elektronSimd.h"
 
 #include "cyFastChord.h"
 #include "cyFastKick.h"
@@ -566,6 +566,7 @@ namespace elektron::drums
 		m_shared->pi = m_library.pi.data();
 		m_sends = std::make_unique<Sends>(*m_library.os, m_library.trx.sine.data());
 		m_master = std::make_unique<Master>(m_rate, m_hostBlock);
+		m_limiter.setRate(m_rate);
 
 		// What the host's rate changes: at 44.1 kHz nothing, the Syntakt read through Resample48To44 as before
 		static_assert(RateFir::Taps == FirTaps, "a RateFir's row is a window of the ring");
@@ -1118,6 +1119,55 @@ namespace elektron::drums
 		m_tracks[static_cast<size_t>(_track)].chokes = _targets & ~(1u << _track);
 	}
 
+	double Engine::duckSeconds(const int _release)
+	{
+		return 0.02 * std::pow(100.0, _release / 127.0);
+	}
+
+	void Engine::setDuck(const int _track, const int _source, const int _amount, const int _release)
+	{
+		auto& t = m_tracks[static_cast<size_t>(_track)];
+		t.duckSource = _source == _track ? -1 : _source;
+		t.duckAmount = static_cast<float>(_amount) / 127.0f;
+		t.duckFall = static_cast<float>(1 / (duckSeconds(_release) * m_rate));
+	}
+
+	// The Track's run under its sidechain's dip, sample by sample whatever the runs; one it had no share in the mix of
+	// passes with _samples nullptr
+	void Engine::duck(Track& _t, float* const _samples, const int _count)
+	{
+		if(!_t.ducking && _t.duck <= 0 && _t.duckAt >= m_now + _count)
+			return;
+		const float rise = 1.0f / static_cast<float>(m_cutHost);
+		for(int i = 0; i < _count; ++i)
+		{
+			if(m_now + i >= _t.duckAt)
+			{
+				_t.ducking = true;
+				_t.duckAt = Never;
+			}
+			if(_t.ducking)
+			{
+				_t.duck = std::min(1.0f, _t.duck + rise);
+				_t.ducking = _t.duck < 1;
+			}
+			else
+				_t.duck = std::max(0.0f, _t.duck - _t.duckFall);
+			// Squared: fast from the bottom, soft into the Track's own level
+			if(_samples)
+				_samples[i] *= 1 - _t.duckAmount * _t.duck * _t.duck;
+		}
+	}
+
+	// Main's own stages, over a run
+	void Engine::finishMain(float* const _left, float* const _right, const int _count)
+	{
+		if(m_masterOn)
+			m_master->process(_left, _right, _count);
+		if(m_limiterOn)
+			m_limiter.process(_left, _right, _count);
+	}
+
 	void Engine::lock(const int _track, const int _index, const uint8_t _value)
 	{
 		auto& t = m_tracks[static_cast<size_t>(_track)];
@@ -1147,6 +1197,10 @@ namespace elektron::drums
 		for(uint32_t bits = t.chokes, target = 0; bits; bits >>= 1, ++target)
 			if(bits & 1)
 				cut(static_cast<int>(target));
+		// The Tracks it ducks, where this Hit sounds; two Hits within that delay (under 2 ms) are one dip
+		for(auto& other : m_tracks)
+			if(other.duckSource == _track && other.duckAt == Never)
+				other.duckAt = m_now + m_hitDelay;
 		// The Sampler's sample for this Hit: its Lock's, else the Track's own; placed only where it changes
 		if(const Sample* sample = t.lockedSample ? t.lockedSample : t.ownSample; sample != t.placedSample
 			&& t.machine == Sampler)
@@ -1931,9 +1985,13 @@ namespace elektron::drums
 			auto& t = m_tracks[static_cast<size_t>(track)];
 			if(m_now >= t.mdRing.end() && (Down * m_now - t.phase) / Up - FirTaps >= t.stRing.end()
 				&& t.phaseAt > m_now + _count)
+			{
+				duck(t, nullptr, _count);
 				continue;
+			}
 			std::fill_n(sum, _count, 0.0f);
 			read(track, sum, _count);
+			duck(t, sum, _count);
 			for(int i = 0; i < _count; ++i)
 				t.peak = std::max(t.peak, std::abs(sum[i]));
 			for(size_t c = 0; c < 2; ++c)
@@ -2001,10 +2059,12 @@ namespace elektron::drums
 			if(readOver(t.mdRing, m_mdRead, t.mdPhase, t.mdPhaseAt, t.mdFade, _count)
 				&& readOver(t.stRing, m_stRead, t.phase, t.phaseAt, t.stFade, _count))
 			{
+				duck(t, nullptr, _count);
 				continue;
 			}
 			std::fill_n(sum, _count, 0.0f);
 			read(track, sum, _count);
+			duck(t, sum, _count);
 			for(int i = 0; i < _count; ++i)
 				t.peak = std::max(t.peak, std::abs(sum[i]));
 			for(size_t c = 0; c < 2; ++c)
@@ -2088,8 +2148,8 @@ namespace elektron::drums
 				const auto run = static_cast<int>(std::min({static_cast<int64_t>(_count - done),
 					m_mdBlock * BlockSize - m_now, m_stNext - m_now}));
 				mix(_outputs, done, run);
-				if(m_masterOn && _outputs[0] && _outputs[1])
-					m_master->process(_outputs[0] + done, _outputs[1] + done, run);
+				if(_outputs[0] && _outputs[1])
+					finishMain(_outputs[0] + done, _outputs[1] + done, run);
 				m_now += run;
 				done += run;
 			}
@@ -2111,8 +2171,8 @@ namespace elektron::drums
 			const auto run = static_cast<int>(std::min({static_cast<int64_t>(_count - done),
 				(m_now / m_hostBlock + 1) * m_hostBlock - m_now, m_mdNext - m_now, m_stNext - m_now}));
 			mixAtRate(_outputs, done, run);
-			if(m_masterOn && _outputs[0] && _outputs[1])
-				m_master->process(_outputs[0] + done, _outputs[1] + done, run);
+			if(_outputs[0] && _outputs[1])
+				finishMain(_outputs[0] + done, _outputs[1] + done, run);
 			m_now += run;
 			done += run;
 		}

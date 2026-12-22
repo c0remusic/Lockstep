@@ -86,6 +86,10 @@ namespace elektron::drums::parameters
 	// The master's saturation stage: the DT2's overdrive (0, the default) or ANALOG ≈ (Master::setAnalog), appended
 	// after the DT2 reverb's
 	extern const Spec masterModelSpec;
+	// The limiter on Main (Engine::setLimiter), and a Track's HUMANIZE (Sequencer::setHumanize) and sidechain
+	// (Engine::setDuck: the source 0 for none, then the Tracks), appended after "midi_out"
+	extern const Spec masterLimiterSpec, humanizeSpec, duckSourceSpec, duckAmountSpec, duckReleaseSpec;
+	constexpr int DefaultDuckAmount = 96, DefaultDuckRelease = 64;		// heard once a source is chosen: 0.2 s
 	constexpr int DefaultDelayNote = 9, DefaultLfoNote = 6;		// 1/4, 1 Bar
 	// Beats of delayNoteSpec's and lfoNoteSpecs' choices
 	double delayNoteQuarters(int _choice);
@@ -183,6 +187,17 @@ namespace elektron::drums::parameters
 	// machines' own pages show it (the Machinedrum's are 0-127, their laws per machine in the voice DSP's code). A
 	// time, frequency or Q that is more than nothing at 0 shows 0 to 100, as valueText's
 	std::string machineText(const Machine& _machine, int _index, int _value, const vintage::SamplerPage& _page = {});
+
+	// While one lives, what this thread asks of valueText and machineText is in the value's own unit where it shows 0
+	// to 100 else: a cutoff in hertz as it is dragged, and as it is typed
+	struct UnitsShown
+	{
+		UnitsShown() { ++count; }
+		~UnitsShown() { --count; }
+		UnitsShown(const UnitsShown&) = delete;
+		UnitsShown& operator=(const UnitsShown&) = delete;
+		static thread_local int count;
+	};
 
 	// A MIDI note's name, C4 for 60 as the editor's NOTE lists name it
 	std::string noteName(int _note);

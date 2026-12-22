@@ -272,6 +272,8 @@ namespace elektron::drums::parameters
 		std::string fromNothing(const std::string& _text, const std::string& _least, const int _value, const int _min,
 			const int _max)
 		{
+			if(UnitsShown::count > 0)
+				return _text;
 			const char* start = _least.c_str();
 			if(_least.rfind("Q ", 0) == 0)
 				start += 2;
@@ -285,6 +287,8 @@ namespace elektron::drums::parameters
 			return std::to_string(std::lround(100.0 * (_value - _min) / (_max - _min)));
 		}
 	}
+
+	thread_local int UnitsShown::count = 0;
 
 	static std::string unitText(const std::string& _id, const int _v, const Other& _other)
 	{
@@ -394,6 +398,12 @@ namespace elektron::drums::parameters
 			return seconds(_v == 127 ? inf : st::ampHoldSamples(_v) / st::MachineRate);
 		if(is("amp_sustain"))
 			return gain(_v / 128.0);
+
+		// The sidechain (Engine::setDuck), and HUMANIZE's most (Sequencer::setHumanize) as a share
+		if(is("duck_amount") || is("humanize"))
+			return withUnit(100.0 * _v / 127, "%");
+		if(is("duck_release"))
+			return seconds(Engine::duckSeconds(_v));
 
 		// The sample layer (SampleLayers): TUNE in semitones, FINE a half semitone either way in cents, PLAY as the DT2
 		// player's, BR the bits it keeps, the envelope's times, OFFSET up to 100 ms
@@ -818,6 +828,12 @@ namespace elektron::drums::parameters
 	}};
 	const std::array<int, DenseBytes> denseDefaults{16, 31, 64, 50, 32, 96, 110};
 	const Spec masterModelSpec{"master_drive_model", "Drive Model", 0, 1, "Overdrive|Analog \xE2\x89\x88"};
+	const Spec masterLimiterSpec{"master_limiter", "Master Limiter", 0, 1, nullptr, true};
+	const Spec humanizeSpec{"humanize", "Humanize"};
+	const Spec duckSourceSpec{"duck_source", "Duck Source", 0, 16,
+		"Off|T1|T2|T3|T4|T5|T6|T7|T8|T9|T10|T11|T12|T13|T14|T15|T16"};
+	const Spec duckAmountSpec{"duck_amount", "Duck Amount"};
+	const Spec duckReleaseSpec{"duck_release", "Duck Release"};
 
 	double delayNoteQuarters(const int _choice)
 	{

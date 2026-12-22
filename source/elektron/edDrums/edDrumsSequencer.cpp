@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <memory>
 
 namespace elektron::drums
@@ -58,6 +59,30 @@ namespace elektron::drums
 	{
 		const Step& s = step(_track, _index);
 		return s.lockCount ? m_locks.data() + s.lockFirst : nullptr;
+	}
+
+	bool Pattern::same(const Pattern& _o) const
+	{
+		if(masterLength != _o.masterLength || swing != _o.swing || kit != _o.kit || trackLength != _o.trackLength
+			|| trackScale != _o.trackScale)
+			return false;
+		const auto values = [](const Step& _s)
+		{
+			return std::make_tuple(_s.trig, _s.accent, _s.slide, _s.velocity, _s.note, _s.gate, _s.timing, _s.ratchets,
+				_s.ratchetRate, _s.ratchetVelocity, _s.condition.kind, _s.condition.a, _s.condition.b, _s.lockCount);
+		};
+		for(int t = 0; t < SeqTracks; ++t)
+			for(int i = 0; i < SeqSteps; ++i)
+			{
+				const Step& a = step(t, i);
+				if(values(a) != values(_o.step(t, i)) || !std::equal(locks(t, i), locks(t, i) + a.lockCount,
+					_o.locks(t, i), [](const Lock& _x, const Lock& _y)
+					{
+						return _x.parameter == _y.parameter && _x.value == _y.value && _x.sample == _y.sample;
+					}))
+					return false;
+			}
+		return true;
 	}
 
 	void Pattern::setLock(const int _track, const int _index, const uint16_t _parameter, const float _value,
@@ -344,10 +369,22 @@ namespace elektron::drums
 		m_chainLength = _from.m_chainLength;
 	}
 
+	Sequencer::Edits Sequencer::edits() const
+	{
+		return {m_patterns, {m_chain.begin(), m_chain.begin() + m_chainLength}};
+	}
+
+	void Sequencer::setEdits(const Edits& _edits)
+	{
+		m_patterns = _edits.patterns;
+		setChain(_edits.chain);
+	}
+
 	Sequencer::Playback Sequencer::playback() const
 	{
 		Playback p;
 		p.last = m_last;
+		p.humanized = m_humanized;
 		p.playing = m_playing;
 		p.current = m_current;
 		p.requested = m_requested.load();
@@ -366,6 +403,7 @@ namespace elektron::drums
 	void Sequencer::takePlayback(const Playback& _from)
 	{
 		m_last = _from.last;
+		m_humanized = _from.humanized;
 		m_playing = _from.playing;
 		m_current = _from.current;
 		m_requested.store(_from.requested);
@@ -404,6 +442,7 @@ namespace elektron::drums
 			}
 		}
 		m_last.fill(false);
+		m_humanized.fill({});
 		m_retrigCount = 0;
 		m_offCount = 0;
 		if(chainPlaying())
@@ -488,6 +527,7 @@ namespace elektron::drums
 			// same again
 			const int before = m_current;
 			m_patternStart = s.patternEnd;
+			m_humanized.fill({});
 			const int request = m_requested.exchange(-1);
 			if(request >= 0)
 			{
@@ -531,6 +571,23 @@ namespace elektron::drums
 		}
 	}
 
+	namespace
+	{
+		// 16 bits as -1 to 1
+		double signedOf(const uint64_t _bits)
+		{
+			return static_cast<double>(_bits & 0xffff) / 32767.5 - 1;
+		}
+	}
+
+	// HUMANIZE's draw for step _n of _track in this pass: its time and its velocity read bits of their own
+	uint64_t Sequencer::humanizeBits(const int _track, const int _n) const
+	{
+		constexpr uint32_t Salt = 0x68756d61;	// apart from the conditions' draws
+		return mix(mix(mix(m_seed ^ Salt) + static_cast<uint64_t>(m_pass))
+			+ (static_cast<uint64_t>(_track) << 32 | static_cast<uint32_t>(_n)));
+	}
+
 	// The steps of the pattern whose sample falls in the segment
 	void Sequencer::collect(const Pattern& _p, const Segment& _s)
 	{
@@ -543,24 +600,34 @@ namespace elektron::drums
 			const int steps = static_cast<int>(std::ceil(patternLength / length - Epsilon));
 			const double swingShift = length * (2 * std::clamp(_p.swing, 50, 80) / 100.0 - 1);
 
-			// Swing and micro-timing move a step by less than two steps
+			// Swing, micro-timing and HUMANIZE (a third of a step at 2x) move a step by less than two steps
 			const int first = std::max(0, static_cast<int>(std::floor((_s.blockStart - _s.patternStart) / length)) - 2);
 			const int last = std::min(steps - 1,
 				static_cast<int>(std::ceil((_s.blockEnd - _s.patternStart) / length)) + 2);
+			auto& humanized = m_humanized[static_cast<size_t>(t)];
 			for(int n = first; n <= last; ++n)
 			{
+				auto& amount = humanized.amounts[static_cast<size_t>(n) % humanized.amounts.size()];
+				// Far behind it too: a Track slowed down counts its steps from fewer
+				if(n > humanized.last || humanized.last - n >= static_cast<int>(humanized.amounts.size()))
+				{
+					humanized.last = n;
+					amount = static_cast<uint8_t>(m_humanize[static_cast<size_t>(t)]);
+				}
 				const Step& step = _p.step(t, n % trackLength);
 				if(!step.trig && !step.lockCount)
 					continue;
 
 				double time = _s.patternStart + n * length + ((n & 1) ? swingShift : 0)
 					+ std::clamp<int>(step.timing, -(TimingUnits - 1), TimingUnits - 1) * length / TimingUnits;
+				if(amount)
+					time += signedOf(humanizeBits(t, n) >> 16) * HumanizeQuarters * amount / 127;
 				time = std::clamp(time, _s.patternStart, _s.patternEnd);
 				int sample = sampleOf(time, _s.blockStart, _s.samplesPerQuarter);
 				sample = std::clamp(sample, _s.patternStartSample, std::max(_s.patternStartSample, _s.patternEndSample - 1));
 				if(sample < _s.lo || sample >= _s.hi || m_candidateCount == MaxCandidates)
 					continue;
-				m_candidates[m_candidateCount++] = {sample, t, n, std::min(time, _s.patternEnd)};
+				m_candidates[m_candidateCount++] = {sample, t, n, std::min(time, _s.patternEnd), amount};
 			}
 		}
 	}
@@ -624,7 +691,13 @@ namespace elektron::drums
 		e.offset = static_cast<uint32_t>(_c.sample);
 		e.trig = step.trig;
 		e.velocity = step.trig ? static_cast<uint8_t>(std::clamp<int>(step.velocity, 1, 127)) : 0;
+		if(_c.humanize && step.trig)
+		{
+			const double move = signedOf(humanizeBits(_c.track, _c.n) >> 40) * HumanizeVelocity * _c.humanize / 127;
+			e.velocity = static_cast<uint8_t>(std::clamp(e.velocity + static_cast<int>(std::lround(move)), 1, 127));
+		}
 		e.accent = step.trig && step.accent;
+		e.gated = step.trig && step.gate;
 		e.locks = _p.locks(_c.track, index);
 		e.lockCount = step.lockCount;
 
@@ -658,7 +731,7 @@ namespace elektron::drums
 				break;
 			m_retrigs[m_retrigCount++] = {time, e.track,
 				static_cast<uint8_t>(std::clamp(e.velocity + k * step.ratchetVelocity, 1, 127)), e.accent,
-				static_cast<uint8_t>(m_current), static_cast<uint8_t>(index)};
+				static_cast<uint8_t>(m_current), static_cast<uint8_t>(index), e.gated};
 		}
 
 		// The Hit ends its gate after its last Hit; the end of an earlier Hit of the Track still to come gives way to it
@@ -721,14 +794,16 @@ namespace elektron::drums
 		}
 	}
 
-	std::vector<uint8_t> Sequencer::patternMidi(const Pattern& _pattern, const uint32_t _seed)
+	std::vector<uint8_t> Sequencer::patternMidi(const Pattern& _pattern, const uint32_t _seed,
+		const MidiExport& _export)
 	{
 		// The sequencer itself plays the pattern, one sample a tick: 120 BPM at twice MidiTicks samples a second
 		auto s = std::make_unique<Sequencer>();
 		s->editPattern(0) = _pattern;
 		s->setSeed(_seed);
+		s->m_humanize = _export.humanize;
 		auto events = std::make_unique<Events>();
-		const int64_t total = std::llround(s->patternLength(0) * MidiTicks);
+		const int64_t total = std::llround(s->patternLength(0) * MidiTicks) * std::max(1, _export.passes);
 		constexpr int Block = 24;
 		struct Note
 		{
@@ -748,7 +823,7 @@ namespace elektron::drums
 			for(int i = 0; i < events->count; ++i)
 			{
 				const Event& e = events->events[i];
-				if(e.trig || e.off)
+				if((e.trig || e.off) && (_export.track < 0 || e.track == _export.track))
 					notes.push_back({at + e.offset, e.track, e.trig ? e.velocity : 0});
 			}
 		}
@@ -769,7 +844,7 @@ namespace elektron::drums
 				next = true;
 				end = notes[j].velocity ? std::min(end, notes[j].tick) : notes[j].tick;
 			}
-			// The Track's last Hit, its gate still running at the pattern's end: it ends with the pattern
+			// The Track's last Hit, its gate still running at the last pass's end: it ends with it
 			for(int k = 0; !next && k < s->m_offCount; ++k)
 				if(s->m_offs[k].track == notes[i].track)
 					end = total;
@@ -839,6 +914,7 @@ namespace elektron::drums
 			e.accent = r.accent;
 			e.retrig = true;
 			const Pattern& p = pattern(r.pattern);
+			e.gated = r.gated;
 			e.locks = p.locks(r.track, r.step);
 			e.lockCount = p.step(r.track, r.step).lockCount;
 		}

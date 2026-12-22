@@ -140,6 +140,95 @@ namespace elektron::drums
 				Align::Centre);
 	}
 
+	bool screen::quiet(const Sequencer& _s, const int _track)
+	{
+		bool solos = false;
+		for(int t = 0; t < SeqTracks; ++t)
+			solos = solos || _s.solo(t);
+		return _s.mute(_track) || (solos && !_s.solo(_track));
+	}
+
+	juce::String screen::passesText(const int _passes)
+	{
+		return juce::String(_passes) + (_passes > 1 ? " passes" : " pass");
+	}
+
+	std::optional<int> screen::sameText(const juce::String& _text, const int _low, const int _high, const int _own,
+		const std::function<juce::String(int)>& _textOf)
+	{
+		// The minus the numbers are drawn with is U+2212
+		const auto plain = [](const juce::String& _t)
+		{
+			return _t.removeCharacters(" ").replaceCharacter(static_cast<juce::juce_wchar>(0x2212), '-').toLowerCase();
+		};
+		const auto wanted = plain(_text);
+		std::optional<int> found;
+		for(int v = _low; v <= _high; ++v)
+			if(plain(_textOf(v)) == wanted && (!found || std::abs(v - _own) < std::abs(*found - _own)))
+				found = v;
+		return found;
+	}
+
+	std::optional<int> screen::midiNote(const juce::String& _text)
+	{
+		return _text.isNotEmpty() && _text.containsOnly("0123456789") ? std::optional<int>(juce::jlimit(0, 127,
+			_text.getIntValue())) : std::nullopt;
+	}
+
+	juce::String screen::marksOf(const Step& _s)
+	{
+		juce::StringArray m;
+		const auto& c = _s.condition;
+		switch(c.kind)
+		{
+		case ConditionKind::Always: break;
+		case ConditionKind::Probability: m.add(juce::String(c.a) + "%"); break;
+		case ConditionKind::Ratio: m.add(juce::String(c.a) + ":" + juce::String(c.b)); break;
+		case ConditionKind::Fill: m.add("fill"); break;
+		case ConditionKind::NotFill: m.add("!fill"); break;
+		case ConditionKind::Pre: m.add("pre"); break;
+		case ConditionKind::NotPre: m.add("!pre"); break;
+		case ConditionKind::Nei: m.add("nei"); break;
+		case ConditionKind::NotNei: m.add("!nei"); break;
+		case ConditionKind::First: m.add("1st"); break;
+		case ConditionKind::NotFirst: m.add("!1st"); break;
+		}
+		if(_s.ratchets > 1)
+			m.add("x" + juce::String(_s.ratchets));
+		if(_s.accent)
+			m.add(">");
+		if(_s.slide)
+			m.add("~");
+		if(_s.timing)
+			m.add(juce::String::fromUTF8(_s.timing > 0 ? "\xe2\x80\xba" : "\xe2\x80\xb9"));
+		return m.joinIntoString(" ");
+	}
+
+	uint64_t screen::hashStep(uint64_t _h, const Step& _s)
+	{
+		_h = mix(_h, static_cast<uint64_t>(_s.trig) | static_cast<uint64_t>(_s.accent) << 1
+			| static_cast<uint64_t>(_s.slide) << 2 | static_cast<uint64_t>(_s.ratchets) << 3
+			| static_cast<uint64_t>(_s.velocity) << 8 | static_cast<uint64_t>(_s.note) << 16
+			| static_cast<uint64_t>(_s.gate) << 24 | static_cast<uint64_t>(static_cast<uint8_t>(_s.timing)) << 40
+			| static_cast<uint64_t>(_s.ratchetRate) << 48);
+		return mix(_h, static_cast<uint64_t>(_s.condition.kind) | static_cast<uint64_t>(_s.condition.a) << 8
+			| static_cast<uint64_t>(_s.condition.b) << 16
+			| static_cast<uint64_t>(static_cast<uint8_t>(_s.ratchetVelocity)) << 24);
+	}
+
+	void screen::drawTrig(Painter& _p, const juce::Rectangle<float> _box, const Step& _s, const bool _past)
+	{
+		// Grey above its velocity, light enough for the marks' black
+		if(_s.velocity < 127)
+			_p.rect(_box.getX(), _box.getY(), _box.getWidth(), _box.getHeight(), juce::Colour(_past ? 0xff3A3A38
+				: 0xff8E8E8A), v25(3));
+		const float h = std::max(v25(3), _box.getHeight() * static_cast<float>(_s.velocity) / 127);
+		_p.rect(_box.getX(), _box.getBottom() - h, _box.getWidth(), h, juce::Colour(_past ? 0xff5A5A58 : 0xffF2F2EE),
+			v25(3));
+		if(const auto marks = marksOf(_s); marks.isNotEmpty())
+			_p.textV25(_box.getX() + v25(5), _box.getY() + v25(15), marks, 11, look::black, 600);
+	}
+
 	uint32_t screen::lockedSections(const Pattern& _p, const int _track, const int _step, const PageHost& _host)
 	{
 		const auto* locks = _p.locks(_track, _step);
@@ -158,7 +247,13 @@ namespace elektron::drums
 		float value = _c.normalised();
 		const bool locked = lockOf(_c, value);
 		const auto& h = *_c.hue;
-		const auto text = _c.valueText(value);
+		auto text = _c.valueText(value);
+		// While it is dragged, in its unit: a cutoff's hertz, a time's seconds
+		if(turning(_c))
+		{
+			const parameters::UnitsShown units;
+			text = _c.valueText(value);
+		}
 		// ASSIGN armed: the names its LFO can aim at in the LFO's colour
 		const bool aim = m_assign >= 0 && m_page == Page::Track && lfoTargetOf(_c) != LfoTarget::None;
 		switch(_c.look)
@@ -528,9 +623,9 @@ namespace elektron::drums
 	// ---- what pages share: the name field, the list; the selector's areas for tests ----
 
 	void Editor::rename(const juce::Rectangle<float> _mm, const juce::String& _text,
-		std::function<void(const juce::String&)> _done)
+		std::function<void(const juce::String&)> _done, const int _px)
 	{
-		placeRename(_mm);
+		placeRename(_mm, _px);
 		startRename(_text, std::move(_done));
 	}
 
@@ -540,10 +635,12 @@ namespace elektron::drums
 		openSelector(_x, _y, _items, std::move(_current), std::move(_choose));
 	}
 
-	void Editor::placeRename(const juce::Rectangle<float> _mm)
+	void Editor::placeRename(const juce::Rectangle<float> _mm, const int _px)
 	{
+		m_renameBox = _mm;
+		m_renamePx = _px;
 		m_rename.setBounds(toPx(_mm));
-		auto font = Painter::fontPx(Px{40}, 500);
+		auto font = Painter::fontPx(Px{_px}, 500);
 		font.setHeight(font.getHeight() * scale());
 		m_rename.applyFontToAllText(font, true);
 	}
@@ -555,9 +652,10 @@ namespace elektron::drums
 
 	namespace
 	{
-		// The Menu's first row, and SIZE's field on it
+		// The Menu's first row, SIZE's field and PUSH's word on it
 		constexpr float MenuRow = 178.2f;
 		const juce::Rectangle<float> MenuSize{cx(10) - 1, MenuRow - 0.5f, 2 * Col - 1, 13};
+		const juce::Rectangle<float> MenuPush{cx(18) - 1, MenuRow - 0.5f, 2 * Col - 1, 13};
 	}
 
 	juce::Rectangle<int> Editor::menuSizeArea() const
@@ -565,8 +663,13 @@ namespace elektron::drums
 		return toPx(MenuSize);
 	}
 
+	juce::Rectangle<int> Editor::menuPushArea() const
+	{
+		return toPx(MenuPush);
+	}
 
-	// ---- the Menu panel, over the third row: WINDOW and AUDIO; the samples are Browse's LOCKER ----
+
+	// ---- the Menu panel, over the third row: WINDOW, AUDIO and PUSH; the samples are Browse's LOCKER ----
 
 	void Editor::buildMenu()
 	{
@@ -597,6 +700,10 @@ namespace elektron::drums
 			selectInPlace("size", cx(10), r1 + 3.3f, 12, MenuSize);
 		};
 		addHit(std::move(size));
+		Hit push;
+		push.r = MenuPush;
+		push.click = [this] { m_processor.fillPushList(); };
+		addHit(std::move(push));
 		// The redesign's values (ticket 40): a name over thin numerals, the name's baseline where SIZE's is
 		const auto thin = [this, r1](Cell _c)
 		{
@@ -608,6 +715,9 @@ namespace elektron::drums
 		Cell os = cellOf(m_processor.parameter("oversampling"), "oversampling", cx(13), r1, 2 * Col, hue::k, "menu");
 		os.labels = {"off", "2x", "4x"};
 		thin(os);
+		Cell out = cellOf(m_processor.parameter("midi_out"), "notes out", cx(21), r1, 2 * Col, hue::k, "menu");
+		out.labels = {"off", "on"};
+		thin(out);
 	}
 
 	void Editor::drawMenu(Painter& _p)
@@ -634,6 +744,9 @@ namespace elektron::drums
 		cell(10, "size", juce::String(getWidth()) + " x " + juce::String(getHeight()), {}, look::ink);
 		head(13, 5, "audio", hue::k);
 		cell(15, "96 khz native", "off", {}, look::low);
+		head(18, 3, "push", hue::k);
+		cell(18, "live's configure list", "fill", {}, look::ink);
+		head(21, 3, "midi", hue::k);
 		for(const auto& c : m_cells)
 			if(c.section == "menu")
 				drawCell(_p, c);

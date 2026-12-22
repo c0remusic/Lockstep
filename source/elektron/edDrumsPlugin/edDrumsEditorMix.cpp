@@ -88,9 +88,9 @@ namespace elektron::drums
 		constexpr float FocusBase = 134, FocusValues = 160, ValueLine = 56, SentY = 296;
 		const char* const MasterFocusIds[]{"master_threshold", "master_ratio", "master_attack", "master_release",
 			"master_makeup", "master_mix", "master_filter", "master_drive", "master_volume", "master_drive_model",
-			"oversampling"};
+			"oversampling", "master_limiter"};
 		const char* const MasterFocusNames[]{"threshold", "ratio", "attack", "release", "makeup", "mix", "sc filter",
-			"drive", "volume", "model", "oversampling"};
+			"drive", "volume", "model", "oversampling", "limiter"};
 
 		juce::String sourceName(const juce::RangedAudioParameter& _p, const int _i)
 		{
@@ -160,8 +160,7 @@ namespace elektron::drums
 
 	bool MixPage::quiet(const int _track) const
 	{
-		const auto& s = processor().sequencer();
-		return s.mute(_track) || (solos() && !s.solo(_track));
+		return screen::quiet(processor().sequencer(), _track);
 	}
 
 	uint32_t MixPage::mutes() const
@@ -353,7 +352,7 @@ namespace elektron::drums
 	void MixPage::buildFocus()
 	{
 		// Its name shuts it; a send effect's sources, its values (those its source hides kept hidden), each Track's
-		// send to it; the master's eleven values
+		// send to it; the master's twelve values
 		{
 			Hit title;
 			title.r = titleBox(m_focus, M, FocusBase);
@@ -362,7 +361,7 @@ namespace elektron::drums
 		}
 		if(m_focus == MasterFocus)
 		{
-			for(int i = 0; i < 11; ++i)
+			for(int i = 0; i < 12; ++i)
 			{
 				SoundItem item;
 				item.parameter = processor().parameter(MasterFocusIds[i]);

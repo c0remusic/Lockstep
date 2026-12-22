@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include <emmintrin.h>
+#include "elektronSimd.h"
 
 namespace elektron::drums
 {

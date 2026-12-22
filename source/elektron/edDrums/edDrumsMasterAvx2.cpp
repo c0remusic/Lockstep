@@ -2,7 +2,7 @@
 // says the CPU runs it (never off x64, where it does nothing). Each lane takes the SSE2 build's operations
 #include "edDrumsMaster.h"
 
-#if defined(_M_X64) || defined(__x86_64__)
+#ifdef __AVX2__	// not in a universal macOS binary, nor off x64
 #include <immintrin.h>
 
 namespace elektron::drums

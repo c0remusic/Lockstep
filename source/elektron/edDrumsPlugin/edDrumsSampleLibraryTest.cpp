@@ -22,6 +22,7 @@
 #include "edDrumsLockerImport.h"
 #include "edDrumsProcessor.h"
 #include "edDrumsSampleLibrary.h"
+#include "edDrumsTestEnv.h"
 
 namespace
 {

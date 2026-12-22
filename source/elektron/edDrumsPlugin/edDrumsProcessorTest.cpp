@@ -286,6 +286,12 @@ namespace
 			afterRelays.add(spec.id);
 		afterRelays.add(parameters::masterModelSpec.id);
 		afterRelays.add("tempo_host");
+		afterRelays.add("midi_out");
+		afterRelays.add(parameters::masterLimiterSpec.id);
+		for(int t = 0; t < Tracks; ++t)
+			for(const auto* spec : {&parameters::humanizeSpec, &parameters::duckSourceSpec, &parameters::duckAmountSpec,
+				&parameters::duckReleaseSpec})
+				afterRelays.add(juce::String::formatted("t%02d_", t + 1) + spec->id);
 		const auto& relays = _processor.ids(Processor::Section::Relays);
 		require(relays.size() == parameters::RelayCount
 			&& ids.indexOf(relays[0]) == ids.size() - parameters::RelayCount - afterRelays.size(),
@@ -310,8 +316,8 @@ namespace
 		}
 		std::printf("  %d parameters, %d per Track, %d shared; the IDs are the frozen list's\n", ids.size(),
 			_processor.trackIds(0).size(), ids.size() - Tracks * _processor.trackIds(0).size());
-		require(_processor.trackIds(0).size() == 75 + 16 + 2 + parameters::LayerValues,
-			"107 a Track: 75, Machine 9-24, REPEAT GAP's Sync and Note and the sample layer's 14");
+		require(_processor.trackIds(0).size() == 75 + 16 + 2 + parameters::LayerValues + 4,
+			"111 a Track: 75, Machine 9-24, REPEAT GAP's Sync and Note, the sample layer's 14, HUMANIZE and the sidechain's 3");
 		std::printf("PASS: the IDs are frozen\n");
 	}
 
@@ -326,6 +332,8 @@ namespace
 		bool masterOn = false;
 		std::array<bool, Tracks> gapSync{};		// REPEAT GAP's Sync and Note, one engine call for the pair
 		std::array<int, Tracks> gapNote{};
+		// The sidechain, one engine call for its source, amount and release
+		std::array<std::array<int, 3>, Tracks> duck{};
 		// The sample layer's 14, one engine call for them all
 		std::array<parameters::LayerArray, Tracks> layer = []
 		{
@@ -419,6 +427,14 @@ namespace
 			m["accent"] = [](Engine& _e, Expected&, const int _t, const double _v) { _e.setAccent(_t, whole(_v)); };
 			m["gap_sync"] = [](Engine&, Expected& _x, const int _t, const double _v) { _x.gapSync[static_cast<size_t>(_t)] = _v != 0; };
 			m["gap_note"] = [](Engine&, Expected& _x, const int _t, const double _v) { _x.gapNote[static_cast<size_t>(_t)] = whole(_v); };
+			// Of the sequencer's Hits alone
+			m["humanize"] = [](Engine&, Expected&, int, double) {};
+			for(size_t v = 0; v < 3; ++v)
+				m[std::array<const char*, 3>{"duck_source", "duck_amount", "duck_release"}[v]] =
+					[v](Engine&, Expected& _x, const int _t, const double _v)
+				{
+					_x.duck[static_cast<size_t>(_t)][v] = whole(_v);
+				};
 			for(size_t v = 0; v < parameters::layerSpecs.size(); ++v)
 				m[parameters::layerSpecs[v].id] = [v](Engine&, Expected& _x, const int _t, const double _v)
 				{
@@ -505,6 +521,7 @@ namespace
 			master("master_makeup", MasterMakeup); master("master_mix", MasterMix); master("master_filter", MasterFilter);
 			master("master_drive", MasterDrive); master("master_volume", MasterVolume);
 			m["master_drive_model"] = [](Engine& _e, const double _v) { _e.master().setAnalog(whole(_v) != 0); };
+			m["master_limiter"] = [](Engine& _e, const double _v) { _e.setLimiter(whole(_v) != 0); };
 			m["oversampling"] = [](Engine& _e, const double _v) { _e.setOversampling(1 << whole(_v)); };
 			m["delay_sync"] = [](Engine& _e, const double _v) { _e.sends().setDelaySync(whole(_v) != 0); };
 			m["delay_note"] = [](Engine& _e, const double _v) { _e.sends().setDelayNote(parameters::delayNoteQuarters(whole(_v))); };
@@ -571,6 +588,8 @@ namespace
 			e->setRepeatNote(t, x.gapSync[static_cast<size_t>(t)]
 				? parameters::repeatNoteQuarters(x.gapNote[static_cast<size_t>(t)]) : 0.0);
 			e->setLayer(t, parameters::layerOf(x.layer[static_cast<size_t>(t)]));
+			const auto& duck = x.duck[static_cast<size_t>(t)];
+			e->setDuck(t, duck[0] - 1, duck[1], duck[2]);
 		}
 		e->setMasterOn(x.masterOn);
 		return e;
@@ -989,7 +1008,7 @@ namespace
 		{
 			const bool perTrack = trackSetters().count(step.toStdString()) != 0;
 			require(perTrack || sharedSetters().count(step.toStdString()) || step == "master_on" || step == "pattern"
-				|| step == "tempo_host",
+				|| step == "tempo_host" || step == "midi_out",
 				"no engine call for " + step.toStdString());
 			bool heard = false;
 			for(int b = 0; b < 2; ++b)
@@ -1041,6 +1060,10 @@ namespace
 		// The DT2 reverb's seven likewise: edDrumsEngineTest's denseSends and edDrumsDt2ReverbTest hear them
 		for(const auto& spec : parameters::denseSpecs)
 			expected.push_back(spec.id);
+		// The notes out, HUMANIZE of the sequencer's Hits, and a sidechain with no source, are midiOut()'s, the
+		// sequencer's test's and ducking()'s
+		for(const char* id : {"midi_out", "humanize", "duck_amount", "duck_release"})
+			expected.push_back(id);
 		require(unheard == expected, "a setting the processor gives is not heard");
 		std::printf("PASS: every parameter reaches the engine\n");
 	}
@@ -3259,7 +3282,7 @@ namespace
 			const auto dragged = exported.patternMidiForDrag(3, "Pattern A04");
 			juce::MemoryBlock want, got;
 			require(dragged.existsAsFile() && dragged.getFileName() == "Pattern A04.mid"
-				&& dragged.getParentDirectory().getFileName() == Processor::MidiDragFolder
+				&& dragged.getParentDirectory().getFileName() == Processor::DragFolder
 				&& file.loadFileAsData(want) && dragged.loadFileAsData(got) && want == got,
 				"the MIDI file for a drag: " + dragged.getFullPathName().toStdString());
 			dragged.deleteFile();
@@ -4241,6 +4264,43 @@ namespace
 		requireRelaysOn(p, 1, "the Track relay on Track 2");
 		p.removeListener(&edits);
 
+		// The Menu's PUSH: each relay in the list's order, moved to its own value in a gesture of its own, for Live in
+		// Configure mode; no value changes
+		{
+			struct Order final : juce::AudioProcessorListener
+			{
+				std::vector<int> begun, changed, ended;
+				void audioProcessorParameterChanged(juce::AudioProcessor*, const int _i, float) override
+				{
+					changed.push_back(_i);
+				}
+				void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+				void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*, const int _i) override
+				{
+					begun.push_back(_i);
+				}
+				void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, const int _i) override
+				{
+					ended.push_back(_i);
+				}
+			} order;
+			std::vector<int> expected;
+			for(const auto& spec : parameters::relaySpecs)
+			{
+				const auto relay = juce::String("push_") + (spec.target ? spec.target : "track");
+				expected.push_back(find(p, relay).getParameterIndex());
+			}
+			const auto values = valuesOf(p);
+			p.addListener(&order);
+			p.fillPushList();
+			block(p);
+			p.syncRelays(false);
+			p.removeListener(&order);
+			require(order.begun == expected && order.changed == expected && order.ended == expected,
+				"the Push list's 64 are not moved in order, a gesture each");
+			require(valuesOf(p) == values && p.shownTrack() == 1, "filling the Push list changes a value");
+		}
+
 		// Neither the state nor a Kit holds a relay
 		juce::MemoryBlock saved;
 		p.getStateInformation(saved);
@@ -4347,6 +4407,436 @@ namespace
 	}
 }
 
+namespace
+{
+	// ---- undo ----
+
+	void undo()
+	{
+		Processor p;
+		const auto trig = [&p](const int _pattern, const int _step)
+		{
+			return p.sequencer().pattern(_pattern).step(0, _step).trig;
+		};
+		const auto put = [&p](const int _pattern, const int _step)
+		{
+			p.editSequencer([=](Sequencer& _s) { _s.editPattern(_pattern).setTrig(0, _step, true); });
+		};
+		require(!p.canUndo() && p.undo() == -1 && p.redo() == -1, "nothing to undo in a new instance");
+		p.splitUndo();
+		put(0, 0);
+		put(0, 1);			// the same gesture
+		p.splitUndo();
+		put(2, 5);
+		// Played rather than written: neither a step to undo nor undone
+		p.splitUndo();
+		p.editSequencer([](Sequencer& _s) { _s.setMute(3, true); _s.setFill(true); });
+		p.splitUndo();
+		p.editSequencer([](Sequencer& _s) { _s.setChain({{0, 2, false}, {2, 1, false}}); });
+		require(p.undo() == SeqPatterns && p.sequencer().chainLength() == 0, "the chain undone");
+		require(p.undo() == 2 && !trig(2, 5) && trig(0, 0) && trig(0, 1), "pattern 3's step undone");
+		require(p.undo() == 0 && !trig(0, 0) && !trig(0, 1) && !p.canUndo(), "a gesture's two steps undone together");
+		require(p.sequencer().mute(3) && p.sequencer().fill(), "the mute and the fill stay");
+		require(p.redo() == 0 && trig(0, 0) && trig(0, 1) && p.redo() == 2 && trig(2, 5), "made again");
+		p.splitUndo();
+		put(4, 0);
+		require(!p.canRedo(), "an edit forgets what was undone");
+		// An edit that changes nothing is no step, nor is a gesture that came back to where it began
+		p.undo();
+		p.editSequencer([](Sequencer& _s) { _s.editPattern(9).clearTrack(3); });
+		require(p.canRedo(), "a Track already empty cleared forgets what was undone");
+		p.redo();
+		p.splitUndo();
+		put(5, 1);
+		p.editSequencer([](Sequencer& _s) { _s.editPattern(5).setTrig(0, 1, false); });
+		require(p.undo() == 4 && !trig(4, 0), "a step on and off again is undone as nothing");
+		p.redo();
+		for(int i = 0; i < 2 * Processor::UndoSteps; ++i)
+		{
+			p.splitUndo();
+			p.editSequencer([i](Sequencer& _s) { _s.editPattern(6).setTrig(0, i % 64, i < 64 || i >= 128); });
+		}
+		int steps = 0;
+		while(p.undo() >= 0)
+			++steps;
+		require(steps == Processor::UndoSteps, std::to_string(steps) + " steps kept");
+		juce::MemoryBlock state;
+		put(0, 9);
+		p.getStateInformation(state);
+		p.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+		require(!p.canUndo() && !p.canRedo(), "a state loaded forgets the edits");
+		std::printf("PASS: undo and redo by gesture, the chain, the last %d steps, not the mutes nor the fill\n",
+			Processor::UndoSteps);
+	}
+
+	// ---- undo of the sound ----
+
+	void undoSound()
+	{
+		Processor p;
+		p.prepareToPlay(SampleRate, Block);
+		juce::AudioBuffer<float> buffer(p.getTotalNumOutputChannels(), Block);
+		juce::MidiBuffer midi;
+		const auto block = [&]
+		{
+			midi.clear();
+			p.processBlock(buffer, midi);
+		};
+		const auto turn = [](juce::RangedAudioParameter& _p, const float _normalised)
+		{
+			_p.beginChangeGesture();
+			_p.setValueNotifyingHost(_normalised);
+			_p.endChangeGesture();
+		};
+		const auto valuesOf = [&p]
+		{
+			// Without the relays, which follow the Track shown
+			std::vector<float> v;
+			for(const auto& id : idsOf(p))
+				if(!id.startsWith("push_"))
+					v.push_back(p.parameter(id)->getValue());
+			return v;
+		};
+		// Within what kitDiffers takes for the same: a float parameter comes back a rounding away
+		const auto holds = [&valuesOf](const std::vector<float>& _values)
+		{
+			const auto now = valuesOf();
+			return std::equal(now.begin(), now.end(), _values.begin(), _values.end(),
+				[](const float _a, const float _b) { return std::abs(_a - _b) <= 1e-5f; });
+		};
+		constexpr int Sound = Processor::SoundEdit;
+		block();
+
+		// A knob, between two edits of a pattern: each its own step, whatever the time between them
+		auto& level = find(p, "t03_level");
+		const float was = level.getValue();
+		p.splitUndo();
+		p.editSequencer([](Sequencer& _s) { _s.editPattern(0).setTrig(0, 0, true); });
+		turn(level, 0.25f);
+		p.editSequencer([](Sequencer& _s) { _s.editPattern(0).setTrig(0, 1, true); });
+		require(p.undo() == 0 && level.getValue() != was && p.undo() == Sound + 2 && level.getValue() == was
+			&& p.undo() == 0 && !p.canUndo(), "a knob undone between two steps");
+		require(p.redo() == 0 && p.redo() == Sound + 2 && level.getValue() != was && p.redo() == 0 && !p.canRedo(),
+			"made again");
+		// The host's own moves, and a gesture that came back, are no steps; nor is what a Kit does not hold
+		p.splitUndo();
+		level.setValueNotifyingHost(0.9f);
+		turn(level, level.getValue());
+		turn(find(p, "tempo"), 0.7f);
+		require(p.undo() == 0, "a move without a gesture is no step to undo");
+		p.redo();
+
+		// A machine: with the defaults it brought at the next block
+		p.splitUndo();
+		turn(find(p, "t01_m1"), 0.9f);
+		block();
+		const auto before = valuesOf();
+		auto& machine = find(p, "t01_machine");
+		p.splitUndo();
+		turn(machine, machine.convertTo0to1(machine.convertFrom0to1(machine.getValue()) + 3));
+		block();
+		const auto other = valuesOf();
+		require(!holds(before), "the machine changed nothing");
+		require(p.undo() == Sound, "a machine is its Track's");
+		block();
+		require(holds(before), "the machine undone, its Track's values as they were");
+		require(p.redo() == Sound, "the machine made again");
+		block();
+		require(holds(other), "... with its values");
+
+		// A sample, then a Kit over it
+		const auto wav = writeWav(juce::File::getSpecialLocation(juce::File::tempDirectory)
+			.getChildFile("edDrumsUndo.wav"));
+		juce::String error;
+		p.splitUndo();
+		require(p.loadSample(4, wav, error) && p.trackSample(4), "the sample loaded");
+		wav.deleteFile();
+		const auto name = p.sampleName(4);
+		constexpr int Slot = 60;
+		require(p.saveKit(Slot), "the Kit saved");
+		p.splitUndo();
+		p.clearSample(4);
+		turn(level, 0.5f);
+		const auto edited = valuesOf();
+		p.splitUndo();
+		require(p.loadKit(Slot) && p.trackSample(4) && !holds(edited), "the Kit loaded");
+		require(p.undo() == Sound + Tracks, "a Kit is the Kit's");
+		require(!p.trackSample(4) && p.kitDiffers(), "the Kit undone: its sample gone again");
+		require(holds(edited), "the Kit undone: the values edited before it");
+		require(p.undo() == Sound + Tracks && p.trackSample(4) && p.sampleName(4) == name && !p.kitDiffers(),
+			"two Tracks' edits of one press undone together, the sample back");
+		require(p.undo() == Sound + 4 && !p.trackSample(4), "the sample undone");
+		require(p.redo() == Sound + 4 && p.redo() == Sound + Tracks && p.redo() == Sound + Tracks && p.trackSample(4)
+			&& !p.kitDiffers(), "the three made again");
+		block();
+		p.clearKit(Slot);
+
+		// LIVE records no Lock of what UNDO turns back
+		p.splitUndo();
+		turn(level, 0.1f);
+		p.setLive(true);
+		const auto pattern = p.sequencer().pattern(0);
+		p.undo();
+		p.takeLive();
+		require(p.sequencer().pattern(0).same(pattern), "an undo recorded a Lock");
+		std::printf("PASS: undo and redo of a knob, a machine, a sample and a Kit, in order with the patterns'\n");
+	}
+
+	// ---- the sequencer's notes out ----
+
+	void midiOut()
+	{
+		struct Note
+		{
+			int at, note, velocity;
+			bool operator==(const Note& _o) const { return at == _o.at && note == _o.note && velocity == _o.velocity; }
+		};
+		Processor p;
+		p.editSequencer([](Sequencer& _s)
+		{
+			auto& pattern = _s.editPattern(0);
+			pattern.setTrig(0, 0, true, 100);
+			pattern.setTrig(0, 1, true, 90);		// ends the first where it starts, a 16th on
+			pattern.setTrig(2, 4, true, 80);
+			pattern.step(2, 4).gate = 16;			// two steps
+			pattern.setTrig(5, 15, true, 70);		// cut by the transport's stop
+		});
+		const auto run = [&p]
+		{
+			Transport transport;
+			p.setPlayHead(&transport);
+			p.prepareToPlay(SampleRate, Block);
+			juce::AudioBuffer<float> buffer(p.getTotalNumOutputChannels(), Block);
+			std::vector<Note> notes;
+			for(int at = 0; at < 90000; at += Block)
+			{
+				// Stopped 0.95 of the way through the last step
+				transport.playing = at < 87100;
+				transport.quarters = at / SamplesPerQuarter;
+				juce::MidiBuffer midi;
+				// The host's own note plays its Track and does not come back
+				if(at == 0)
+					midi.addEvent(juce::MidiMessage::noteOn(1, 45, static_cast<juce::uint8>(100)), 0);
+				p.processBlock(buffer, midi);
+				for(const auto m : midi)
+					notes.push_back({at + m.samplePosition, m.getMessage().getNoteNumber(),
+						m.getMessage().isNoteOn() ? m.getMessage().getVelocity() : 0});
+			}
+			p.setPlayHead(nullptr);
+			return notes;
+		};
+		require(run().empty(), "notes out while MIDI Out is off, the host's among them");
+		set(find(p, "midi_out"), 1);
+		const auto notes = run();
+		const int stop = (87100 / Block + 1) * Block;
+		const auto step = [](const double _s)
+		{
+			return static_cast<int>(std::ceil(_s * SamplesPerQuarter / 4 - 1e-6));
+		};
+		const std::vector<Note> want{{0, 36, 100}, {step(1), 36, 0}, {step(1), 36, 90}, {step(2), 36, 0},
+			{step(4), 38, 80}, {step(6), 38, 0}, {step(15), 41, 70}, {stop, 41, 0}};
+		std::string got;
+		for(const auto& n : notes)
+			got += " " + std::to_string(n.at) + ":" + std::to_string(n.note) + "/" + std::to_string(n.velocity);
+		bool same = notes.size() == want.size();
+		for(size_t i = 0; same && i < want.size(); ++i)
+			same = std::abs(notes[i].at - want[i].at) <= 1 && notes[i].note == want[i].note
+				&& notes[i].velocity == want[i].velocity;
+		require(same, "the notes out:" + got);
+		// Bypassed with a note held: it ends, and the host's own MIDI does not come out
+		Transport transport;
+		p.setPlayHead(&transport);
+		transport.playing = true;
+		transport.quarters = 0;
+		juce::AudioBuffer<float> buffer(p.getTotalNumOutputChannels(), Block);
+		juce::MidiBuffer midi;
+		p.processBlock(buffer, midi);
+		midi.clear();
+		midi.addEvent(juce::MidiMessage::noteOn(1, 45, static_cast<juce::uint8>(100)), 0);
+		p.processBlockBypassed(buffer, midi);
+		const auto first = midi.isEmpty() ? juce::MidiMessage() : (*midi.begin()).getMessage();
+		require(midi.getNumEvents() == 1 && first.isNoteOff() && first.getNoteNumber() == 36,
+			"bypassed with a note out");
+		p.setPlayHead(nullptr);
+		std::printf("PASS: the sequencer's notes out at their samples, a gate, a 16th without one, none past the stop\n");
+	}
+
+	// ---- the sidechain and the limiter ----
+
+	void ducking()
+	{
+		// Track 2 rings on Out 1; Track 1 hits at Warm and 2048 later, its level 0
+		const auto take = [](const int _source, const int _amount)
+		{
+			auto p = std::make_unique<Processor>();
+			allOutputs(*p);
+			set(find(*p, "t01_level"), 0);
+			set(find(*p, "t02_output"), 1);
+			set(find(*p, "t02_duck_source"), _source);
+			set(find(*p, "t02_duck_amount"), _amount);
+			set(find(*p, "t02_duck_release"), 0);
+			std::vector<Hit> hits;
+			for(int at = 0; at < 20000; at += 1000)
+			{
+				hits.push_back({at, 1, 127});
+				if(at == 10000)
+					hits.push_back({10100, 0, 100});
+			}
+			return play(*p, hits, 160 * Block);
+		};
+		const auto plain = take(0, 127), itself = take(2, 127), ducked = take(1, 127), half = take(1, 64);
+		require(same(plain, itself), "a Track that ducks itself is ducked");
+		// 20 ms back: untouched before the Hit sounds and once the release is over, silent at the bottom of the dip
+		const int at = 10100 + Engine::HitDelay, cut = Engine::CutSamples;
+		int first = -1, last = -1;
+		float bottom = 0, bottomHalf = 0, there = 0;
+		for(int n = 0; n < 160 * Block; ++n)
+			for(size_t c = 2; c < 4; ++c)
+			{
+				const auto i = static_cast<size_t>(n);
+				if(ducked[c][i] != plain[c][i])
+				{
+					first = first < 0 ? n : first;
+					last = n;
+				}
+				if(n == at + cut - 1)
+				{
+					bottom = std::max(bottom, std::abs(ducked[c][i]));
+					bottomHalf = std::max(bottomHalf, std::abs(half[c][i]));
+					there = std::max(there, std::abs(plain[c][i]));
+				}
+			}
+		require(first >= at && first < at + 4 && last > at + 700 && last <= at + cut + 883,
+			"the dip from " + std::to_string(first) + " to " + std::to_string(last) + ", the Hit at "
+			+ std::to_string(at));
+		require(there > 1e-4f && bottom < there * 1e-3f && std::abs(bottomHalf / there - 63.0f / 127) < 0.02f,
+			"the dip's bottom: " + std::to_string(bottom) + ", at half " + std::to_string(bottomHalf) + ", of "
+			+ std::to_string(there));
+		std::printf("PASS: a Track ducked by another's Hits, from sample %d to %d for a Hit at %d\n", first, last, at);
+	}
+
+	void limiter()
+	{
+		const auto peakOf = [](const bool _on, const bool _master, const int _level)
+		{
+			Processor p;
+			for(int t = 0; t < Tracks; ++t)
+				set(find(p, juce::String::formatted("t%02d_level", t + 1)), _level);
+			set(find(p, "master_limiter"), _on ? 1 : 0);
+			set(find(p, "master_on"), _master ? 1 : 0);
+			auto take = play(p);
+			float peak = 0;
+			for(size_t c = 0; c < 2; ++c)
+				for(const float s : take[c])
+					peak = std::max(peak, std::abs(s));
+			return std::make_pair(peak, std::move(take));
+		};
+		const float open = peakOf(false, false, 127).first, held = peakOf(true, false, 127).first;
+		require(open > 1.2f && held <= Limiter::Ceiling * 1.0001f && held > 0.9f, "the limiter: " + std::to_string(open)
+			+ " without, " + std::to_string(held) + " with");
+		require(peakOf(true, true, 127).first <= Limiter::Ceiling * 1.0001f, "the limiter after the master");
+		// Under its ceiling, the samples as they were
+		const auto quiet = peakOf(false, false, 20), same20 = peakOf(true, false, 20);
+		require(quiet.first < Limiter::Ceiling && same(quiet.second, same20.second),
+			"the limiter acts under its ceiling");
+		std::printf("PASS: the limiter holds a Main of %.2f at %.3f, and leaves one of %.2f as it is\n", open, held,
+			quiet.first);
+	}
+
+	// ---- a Track as WAV ----
+
+	void trackWav()
+	{
+		Processor p;
+		p.prepareToPlay(SampleRate, Block);
+		set(find(p, "tempo"), 120);
+		set(find(p, "t02_send_reverb"), 127);
+		set(find(p, "t02_pan"), 20);
+		p.editSequencer([](Sequencer& _s)
+		{
+			auto& pattern = _s.editPattern(1);
+			pattern.setTrig(0, 2, true, 127);
+			pattern.setTrig(1, 0, true, 100);
+			pattern.setTrig(1, 6, true, 60);
+			_s.setMute(1, true);
+			_s.setSolo(0, true);
+		});
+		const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("edDrumsTrack.wav");
+		const auto start = std::chrono::steady_clock::now();
+		require(p.exportTrackWav(1, 1, 2, file), "the WAV written");
+		const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+		require(p.sequencer().mute(1) && p.currentPattern() == 0, "the export changed the instrument");
+
+		// The same on a thread of its own, one at a time
+		const auto apart = file.getSiblingFile("edDrumsTrackApart.wav");
+		const auto begun = std::chrono::steady_clock::now();
+		require(p.startTrackWav(1, 1, 2, apart), "the WAV started");
+		const double held = std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count();
+		require(p.wavPercent() >= 0 && !p.startTrackWav(1, 1, 2, file.getSiblingFile("edDrumsTrackOther.wav")),
+			"a second WAV beside the first");
+		std::optional<Processor::WavDone> done;
+		for(int i = 0; i < 4000 && !done; ++i)
+		{
+			juce::Thread::sleep(5);
+			done = p.takeWav();
+		}
+		require(done && done->written && done->file == apart && p.wavPercent() == -1 && !p.takeWav(), "the WAV ended");
+		juce::MemoryBlock one, other;
+		file.loadFileAsData(one);
+		apart.loadFileAsData(other);
+		require(one.getSize() > 0 && one == other, "the WAV of the thread is the caller's, byte for byte");
+		apart.deleteFile();
+		// Let go on its way: no file left
+		{
+			Processor closed;
+			closed.prepareToPlay(SampleRate, Block);
+			closed.editSequencer([](Sequencer& _s) { _s.editPattern(0).setTrig(0, 0, true); });
+			require(closed.startTrackWav(0, 0, 64, apart), "the WAV started");
+		}
+		require(!apart.existsAsFile(), "a WAV cut short left its file");
+		std::printf("PASS: a WAV on its own thread, the caller held %.0f ms\n", held * 1000);
+		juce::WavAudioFormat format;
+		std::unique_ptr<juce::AudioFormatReader> reader(format.createReaderFor(new juce::FileInputStream(file), true));
+		require(reader && reader->sampleRate == SampleRate && reader->numChannels == 2 && reader->bitsPerSample == 32
+			&& reader->usesFloatingPointData, "the WAV's format");
+		const int length = static_cast<int>(reader->lengthInSamples), pass = static_cast<int>(4 * SamplesPerQuarter);
+		require(length >= 2 * pass && length < 2 * pass + static_cast<int>(Processor::RingOutSeconds * SampleRate),
+			"the WAV's length: " + std::to_string(length));
+		juce::AudioBuffer<float> wav(2, length);
+		reader->read(&wav, 0, length, 0, true, true);
+
+		// The same Track played by the instrument itself on an Out of its own, its latency taken off
+		Processor whole;
+		allOutputs(whole);
+		set(find(whole, "t02_send_reverb"), 127);
+		set(find(whole, "t02_pan"), 20);
+		set(find(whole, "t02_output"), 1);
+		whole.editSequencer([](Sequencer& _s)
+		{
+			auto& pattern = _s.editPattern(0);
+			pattern.setTrig(0, 2, true, 127);
+			pattern.setTrig(1, 0, true, 100);
+			pattern.setTrig(1, 6, true, 60);
+		});
+		const auto want = playSequenced(whole, 2 * pass / Block * Block);
+		const int late = whole.getLatencySamples();
+		int differ = 0;
+		float peak = 0;
+		for(int c = 0; c < 2; ++c)
+			for(int n = 0; n + late < 2 * pass / Block * Block; ++n)
+			{
+				const float played = want[static_cast<size_t>(2 + c)][static_cast<size_t>(n + late)];
+				differ += wav.getSample(c, n) != played ? 1 : 0;
+				peak = std::max(peak, std::abs(wav.getSample(c, n)));
+			}
+		require(differ == 0 && peak > 0.01f, std::to_string(differ) + " samples of the WAV differ, its peak "
+			+ std::to_string(peak));
+		reader.reset();
+		file.deleteFile();
+		std::printf("PASS: Track 2 as a WAV, %d samples, the instrument's own on an Out, in %.2f s\n", length, seconds);
+	}
+}
+
 int main(const int _argc, char** _argv)
 {
 	setvbuf(stdout, nullptr, _IONBF, 0);
@@ -4373,6 +4863,12 @@ int main(const int _argc, char** _argv)
 	{
 		factory();
 		units();
+		undo();
+		undoSound();
+		midiOut();
+		ducking();
+		limiter();
+		trackWav();
 		transport();
 		silentChanges();
 		trackPeaks();

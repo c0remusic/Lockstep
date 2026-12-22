@@ -49,6 +49,10 @@ namespace elektron::drums
 		juce::Rectangle<int> machineNameArea() const;
 		juce::Rectangle<int> machineEntryArea(int _choice) const;
 		juce::Rectangle<int> colourArea() const;
+		// The head's MIDI, WAV and their passes (0-2): a click saves the Track's file, a drag takes it out
+		juce::Rectangle<int> exportArea(int _word) const;
+		// The Hit drawn in the layer's tile while the layer is off, empty else
+		juce::Rectangle<int> hitArea() const;
 		// Track _track's pad under the tiles; the box a tile's value takes (_slot from 0, in its tile's order)
 		juce::Rectangle<int> padArea(int _track) const;
 		// The steps: step _i of the page shown (0-15), a press setting or clearing its trig and a drag painting the
@@ -168,5 +172,6 @@ namespace elektron::drums
 		int m_pageClipTrack = 0, m_pageClipPage = 0;
 		juce::Rectangle<float> m_double;
 		juce::Rectangle<float> m_grainBox, m_layerBox, m_focusTitle, m_machineName, m_colour;
+		std::array<juce::Rectangle<float>, 3> m_exports;
 	};
 }

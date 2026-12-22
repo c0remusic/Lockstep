@@ -13,18 +13,23 @@ set(SOURCES edDrumsProcessor.cpp edDrumsProcessor.h edDrumsParameters.cpp edDrum
 	edDrumsLocks.cpp edDrumsLocks.h edDrumsPushLink.cpp edDrumsPushLink.h edDrumsPushCompanion.cpp
 	edDrumsPushCompanion.h)
 
+set(ED_DRUMS_FORMATS VST3)
+if(APPLE)
+	list(APPEND ED_DRUMS_FORMATS AU)
+endif()
+
 juce_add_plugin(edDrumsPlugin
 	COMPANY_NAME "c0remusic"
 	IS_SYNTH TRUE
 	NEEDS_MIDI_INPUT TRUE
-	NEEDS_MIDI_OUTPUT FALSE
+	NEEDS_MIDI_OUTPUT TRUE
 	IS_MIDI_EFFECT FALSE
 	EDITOR_WANTS_KEYBOARD_FOCUS FALSE
 	COPY_PLUGIN_AFTER_BUILD FALSE
 	PLUGIN_MANUFACTURER_CODE C0rm
 	PLUGIN_CODE Eldr
 	PRODUCTS_FOLDER "${GEARMULATOR_JUCE_PRODUCTS_ROOT}/$<CONFIG>"
-	FORMATS VST3
+	FORMATS ${ED_DRUMS_FORMATS}
 	PRODUCT_NAME "${ED_DRUMS_NAME}"
 	VST3_AUTO_MANIFEST TRUE
 	BUNDLE_ID "local.c0remusic.eldrums"

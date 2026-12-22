@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <vector>
 
 #include <juce_graphics/juce_graphics.h>
@@ -153,6 +155,22 @@ namespace elektron::drums::screen
 	std::vector<ui::SoundItem> effectValues(const PageHost& _host, int _effect);
 	// The sections whose values _track's step _step of _p locks, a bit each (1 << section), as _host places them
 	uint32_t lockedSections(const Pattern& _p, int _track, int _step, const PageHost& _host);
+	// Whether _track does not sound: muted, or another soloed
+	bool quiet(const Sequencer& _s, int _track);
+	// "1 pass", "4 passes"
+	juce::String passesText(int _passes);
+	// The value from _low to _high whose text (_textOf) is _text, capitals and spaces aside, the nearest to _own; none
+	// where no value shows it
+	std::optional<int> sameText(const juce::String& _text, int _low, int _high, int _own,
+		const std::function<juce::String(int)>& _textOf);
+	// _text as a MIDI note where it is a number alone, 0 to 127
+	std::optional<int> midiNote(const juce::String& _text);
+	// A step's marks on its trig: its condition, its ratchets, accent, slide, micro; and what its look follows
+	juce::String marksOf(const Step& _s);
+	uint64_t hashStep(uint64_t _h, const Step& _s);
+	// A trig in its box, filled from the foot as high as its velocity, its marks over it; dim past the Track's length.
+	// The Track and Pattern pages'
+	void drawTrig(ui::Painter& _p, juce::Rectangle<float> _box, const Step& _s, bool _past);
 	// _text cut to _w mm at _px (the v25 mockup's pixels)
 	inline juce::String fit(juce::String _text, const float _px, const float _w, const int _weight = 500)
 	{

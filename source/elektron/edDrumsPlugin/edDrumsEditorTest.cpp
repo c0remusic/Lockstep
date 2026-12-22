@@ -22,6 +22,7 @@
 #include "edDrumsEditor.h"
 #include "edDrumsNames.h"
 #include "edDrumsRytmSound.h"
+#include "edDrumsTestEnv.h"
 #include "mdProtocol/mdmachines.h"
 
 namespace
@@ -2075,6 +2076,13 @@ namespace
 			editor.tick(1.0 / 60);
 			auto kept = memoryImage(w, h);
 			paint(kept, juce::Rectangle<int>(w, h));
+			const auto frame = [&](const double _seconds)
+			{
+				editor.tick(_seconds);
+				juce::Graphics g(kept);
+				if(g.reduceClipRegion(editor.repaintedPixels()))
+					editor.paintEntireComponent(g, true);
+			};
 			for(int f = 0; f < 20; ++f)
 			{
 				for(int b = 0; b < 3; ++b, at += 256)
@@ -2086,13 +2094,18 @@ namespace
 				// frames
 				if(page == P::Browse)
 					juce::Thread::sleep(100);
-				editor.tick(1.0 / 60);
-				juce::Graphics g(kept);
-				if(g.reduceClipRegion(editor.repaintedPixels()))
-					editor.paintEntireComponent(g, true);
+				frame(1.0 / 60);
 			}
 			auto whole = memoryImage(w, h);
-			paint(whole, juce::Rectangle<int>(w, h));
+			// Again where a Hit rendered on its thread came between the last frame and the whole: the frame after, in
+			// which no time passes, then shows it
+			for(int tries = 0; tries < 50; ++tries)
+			{
+				paint(whole, juce::Rectangle<int>(w, h));
+				frame(0);
+				if(editor.repainted() == 0)
+					break;
+			}
 			int stale = 0;
 			juce::Rectangle<int> where;
 			for(int py = 0; py < h; ++py)
@@ -2197,6 +2210,331 @@ namespace
 				+ juce::String(editor.getWidth()) + " x " + juce::String(editor.getHeight()) + ")");
 	}
 
+	// The bar's UNDO and REDO and their keys; M and S on the Pattern page's rows; a Track's and the pattern's files,
+	// clicked and dragged, over the passes chosen; values typed; hertz while a cutoff is dragged; the layer's tile
+	// while it is off; the sidechain's values shown with its source; a trig as high as its velocity
+	void editingAids(const juce::File& _folder)
+	{
+		Processor processor;
+		Editor editor(processor);
+		const auto pattern = [&]() -> const Pattern&
+		{
+			return processor.sequencer().pattern(processor.currentPattern());
+		};
+		const auto edit = [&](const std::function<void(Pattern&)>& _edit)
+		{
+			processor.editSequencer([&](Sequencer& _s) { _edit(_s.editPattern(_s.currentPattern())); });
+			editor.tick();
+		};
+		const auto plain = [&](const char* _id)
+		{
+			const auto* p = processor.parameter(_id);
+			return juce::roundToInt(p->convertFrom0to1(p->getValue()));
+		};
+		const auto rightClick = [&](const juce::Rectangle<int> _r)
+		{
+			const auto c = _r.getCentre();
+			editor.mouseDown(mouse(editor, c, c, 1, juce::ModifierKeys::rightButtonModifier));
+			editor.mouseUp(mouse(editor, c, c, 1, juce::ModifierKeys::rightButtonModifier));
+		};
+		const auto type = [&](const juce::Rectangle<int> _r, const char* _text)
+		{
+			editor.tick();
+			rightClick(_r);
+			if(!editor.renameField().isVisible())
+				return false;
+			editor.renameField().setText(_text, false);
+			editor.renameField().onReturnKey();
+			editor.tick();
+			return !editor.renameField().isVisible();
+		};
+
+		// UNDO, REDO: each press one step
+		editor.showPage(Editor::Page::Pattern);
+		edit([](Pattern& _p) { _p.clear(); });
+		const auto& rows = editor.patternPage();
+		const auto trig = [&](const int _n) { return pattern().step(3, _n).trig; };
+		click(editor, rows.stepArea(3, 0).getCentre());
+		click(editor, rows.stepArea(3, 5).getCentre());
+		click(editor, editor.barArea(Editor::Bar::Undo).getCentre());
+		const bool one = trig(0) && !trig(5);
+		constexpr int Ctrl = juce::ModifierKeys::commandModifier;
+		const juce::KeyPress z('z', Ctrl, 0), y('y', Ctrl, 0), shiftZ('z', Ctrl | juce::ModifierKeys::shiftModifier, 0);
+		const bool took = editor.keyPressed(z);
+		const bool two = !trig(0) && !trig(5);
+		click(editor, editor.barArea(Editor::Bar::Redo).getCentre());
+		const bool again = trig(0) && !trig(5);
+		check(one && took && two && again && editor.keyPressed(y) && trig(5) && !editor.keyPressed(shiftZ),
+			"UNDO takes the last trig back, Ctrl+Z the one before; REDO and Ctrl+Y make them again, and with nothing "
+			"left the key goes on to the host");
+
+		// M and S
+		click(editor, rows.muteArea(2).getCentre());
+		click(editor, rows.soloArea(5).getCentre());
+		editor.tick();
+		snapshot(editor, _folder.getChildFile("pattern-mute-solo.png"));
+		const auto& s = processor.sequencer();
+		const bool on = s.mute(2) && s.solo(5) && !s.mute(5);
+		click(editor, rows.muteArea(2).getCentre());
+		click(editor, rows.soloArea(5).getCentre());
+		check(on && !processor.sequencer().mute(2) && !processor.sequencer().solo(5) && editor.track() == 0,
+			"M and S on the Pattern page's rows: Track 3 muted, Track 6 soloed, a second click off");
+
+		// The files: a click saves, a drag takes one out, once a press, over the passes chosen
+		const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+			.getChildFile("edDrumsEditorExport");
+		folder.deleteRecursively();
+		folder.createDirectory();
+		const auto saved = folder.getChildFile("saved");
+		std::vector<juce::File> dragged;
+		Editor::chooseFileForTests = [saved](const juce::String&) { return saved; };
+		Editor::dragFileForTests = [&dragged](const juce::File& _f) { dragged.push_back(_f); };
+		edit([](Pattern& _p)
+		{
+			_p.clear();
+			_p.step(3, 0).trig = true;
+			_p.step(5, 4).trig = true;
+		});
+		const auto notesOf = [](const juce::File& _file)
+		{
+			juce::MidiFile midi;
+			juce::FileInputStream in(_file);
+			std::map<int, int> notes;
+			if(in.openedOk() && midi.readFrom(in))
+				for(int t = 0; t < midi.getNumTracks(); ++t)
+					for(const auto* e : *midi.getTrack(t))
+						if(e->message.isNoteOn())
+							++notes[e->message.getNoteNumber()];
+			return notes;
+		};
+		using Notes = std::map<int, int>;
+		click(editor, rows.actionArea(4).getCentre());	// 2 passes
+		editor.tick();
+		click(editor, rows.actionArea(3).getCentre());
+		const auto whole = notesOf(saved.withFileExtension("mid"));
+		drag(editor, rows.actionArea(3).getCentre(), {0, 60});
+		drag(editor, rows.nameArea(3).getCentre(), {0, 60});
+		check(editor.midiPasses() == 2 && whole == Notes{{39, 2}, {41, 2}} && dragged.size() == 2
+			&& notesOf(dragged[0]) == whole && notesOf(dragged[1]) == Notes{{39, 2}},
+			"MIDI over 2 passes: the pattern's file saved and dragged, a row's name drags its Track's alone ("
+			+ juce::String(static_cast<int>(dragged.size())) + " drags)");
+		editor.showTrack(3);
+		editor.showPage(Editor::Page::Track);
+		editor.tick();
+		const auto& page = editor.trackPage();
+		dragged.clear();
+		// A WAV is dragged once its thread has rendered it
+		const auto waitWav = [&]
+		{
+			for(int i = 0; i < 4000 && processor.wavPercent() >= 0; ++i)
+			{
+				juce::Thread::sleep(5);
+				editor.tick();
+			}
+		};
+		drag(editor, page.exportArea(0).getCentre(), {0, 60});
+		drag(editor, page.exportArea(1).getCentre(), {0, 60});
+		waitWav();
+		juce::AudioFormatManager formats;
+		formats.registerBasicFormats();
+		const std::unique_ptr<juce::AudioFormatReader> wav(dragged.size() == 2 ? formats.createReaderFor(dragged[1])
+			: nullptr);
+		check(dragged.size() == 2 && notesOf(dragged[0]) == Notes{{39, 2}} && wav && wav->lengthInSamples > 0,
+			"the Track page's MIDI and WAV drag that Track's files, the WAV " + juce::String(wav ? static_cast<double>(
+			wav->lengthInSamples) / wav->sampleRate : 0.0, 2) + " s");
+		drag(editor, page.exportArea(1).getCentre(), {0, 60});
+		waitWav();
+		check(dragged.size() == 3 && dragged[1] != dragged[2] && dragged[1].existsAsFile()
+			&& dragged[2].getParentDirectory() == Processor::dataFolder().getChildFile(Processor::ExportsFolder),
+			"a WAV dragged again is a file of its own in the data folder");
+		for(int i = 0; i < 3; ++i)	// 4, 8, 1
+			click(editor, page.exportArea(2).getCentre());
+		check(editor.midiPasses() == 1, "the passes: 1, 2, 4, 8, then 1 again");
+		Editor::chooseFileForTests = nullptr;
+		Editor::dragFileForTests = nullptr;
+		folder.deleteRecursively();
+
+		// Values typed: a number, one with its unit, PAN, a Lock, a step's velocity; Escape and words change nothing
+		editor.showTrack(0);
+		editor.tick();
+		const auto area = [&](const char* _id) { return editor.cellArea(_id); };
+		bool typed = type(area("t01_flt_freq"), "50");
+		const int half = plain("t01_flt_freq");
+		typed = type(area("t01_flt_freq"), "1 khz") && typed;
+		const auto* freq = processor.parameter("t01_flt_freq");
+		juce::String hertz;
+		{
+			const parameters::UnitsShown units;
+			hertz = freq->getText(freq->getValue(), 0);
+		}
+		typed = type(area("t01_pan"), "l20") && typed;
+		const int left = plain("t01_pan");
+		typed = type(area("t01_pan"), "10") && typed;
+		const int right = plain("t01_pan");
+		typed = type(area("t01_level"), "-6") && typed;
+		const auto levelText = [&]
+		{
+			const auto* p = processor.parameter("t01_level");
+			return p->getText(p->getValue(), 0);
+		};
+		const auto level = levelText();
+		typed = type(area("t01_level"), "loud") && typed;
+		const float hz = hertz.getFloatValue() * (hertz.contains("k") ? 1000.0f : 1.0f);
+		check(typed && std::abs(half - 64) <= 1 && std::abs(hz - 1000) < 50 && left == 44 && right == 74
+			&& std::abs(level.getFloatValue() + 6) < 0.3f && levelText() == level,
+			"typed: CUTOFF 50 is " + juce::String(half) + ", 1 khz is " + hertz + "; PAN l20 is " + juce::String(left)
+			+ ", 10 is " + juce::String(right) + "; LEVEL -6 is " + level + ", a word changes nothing");
+		// A k is a thousand hertz, PAN's side may follow its number and stop at the end, PITCH takes a MIDI note
+		typed = type(area("t01_flt_freq"), "1.2k");
+		{
+			const parameters::UnitsShown units;
+			hertz = freq->getText(freq->getValue(), 0);
+		}
+		typed = type(area("t01_pan"), "20L") && typed;
+		const int after = plain("t01_pan");
+		typed = type(area("t01_pan"), "L100") && typed;
+		check(typed && std::abs(hertz.getFloatValue() - 1.2f) < 0.1f && after == 44 && plain("t01_pan") == 0,
+			"typed: 1.2k is " + hertz + ", PAN 20L is " + juce::String(after) + ", L100 is "
+			+ juce::String(plain("t01_pan")));
+		type(area("t01_pan"), "0");
+		rightClick(area("t01_flt_mode"));
+		check(!editor.renameField().isVisible(), "a list takes no typed value");
+		rightClick(page.stepArea(2));
+		editor.tick();
+		const int before = plain("t01_flt_freq");
+		type(area("t01_flt_freq"), "0");
+		const auto index = static_cast<uint16_t>(freq->getParameterIndex());
+		const auto* locks = pattern().locks(0, 2);
+		check(locks && pattern().step(0, 2).lockCount == 1 && locks[0].parameter == index && locks[0].value == 0
+			&& plain("t01_flt_freq") == before, "typed with step 3 chosen, it is that step's Lock");
+		edit([](Pattern& _p) { _p.setTrig(0, 2, true, 100); });
+		editor.showPage(Editor::Page::Pattern);
+		const bool velocity = type(rows.stepValueArea(0), "31");
+		check(velocity && pattern().step(0, 2).velocity == 31, "STEP's velocity typed: "
+			+ juce::String(pattern().step(0, 2).velocity));
+		// NOTE as a MIDI note, a name no list shows let go; a field left as it opened gives no other step its value
+		type(rows.stepValueArea(1), "60");
+		const int note = pattern().step(0, 2).note;
+		type(rows.stepValueArea(1), "Hx9");
+		check(note == 60 && pattern().step(0, 2).note == 60, "STEP's note typed: 60, and Hx9 changes nothing");
+		edit([](Pattern& _p) { _p.setTrig(0, 3, true, 90); });
+		rightClick(rows.stepArea(0, 3));
+		editor.tick();
+		rightClick(rows.stepValueArea(0));
+		const bool open = editor.renameField().isVisible();
+		editor.renameField().onReturnKey();
+		check(open && editor.chosenSteps().size() == 2 && pattern().step(0, 2).velocity == 31
+			&& pattern().step(0, 3).velocity == 90, "a field left as it opened sets nothing");
+		// Another pattern playing: the steps typed for are not its own
+		rightClick(rows.stepValueArea(0));
+		editor.renameField().setText("77", false);
+		const auto playPattern = [&](const int _p)
+		{
+			juce::AudioBuffer<float> buffer(processor.getTotalNumOutputChannels(), 512);
+			juce::MidiBuffer midi;
+			Transport transport;
+			processor.setPlayHead(&transport);
+			processor.prepareToPlay(44100, 512);
+			processor.askPattern(_p);
+			processor.processBlock(buffer, midi);
+			processor.setPlayHead(nullptr);
+			processor.processBlock(buffer, midi);	// stopped, as the rest of the test is
+			editor.tick();
+		};
+		playPattern(2);
+		if(editor.renameField().isVisible())
+			editor.renameField().onReturnKey();
+		check(processor.currentPattern() == 2 && pattern().step(0, 2).velocity != 77, "nor in another pattern");
+		playPattern(0);
+		editor.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+
+		// A trig as high as its velocity, on both pages: white at its foot, grey at its head
+		const auto shades = [&](const juce::Rectangle<int> _r)
+		{
+			const auto shot = memorySnapshot(editor, _r);
+			return std::pair{shot.getPixelAt(_r.getWidth() / 2, _r.getHeight() / 4).getBrightness(),
+				shot.getPixelAt(_r.getWidth() / 2, _r.getHeight() - 5).getBrightness()};
+		};
+		editor.tick();
+		const auto onPattern = shades(rows.stepArea(0, 2));
+		editor.showPage(Editor::Page::Track);
+		editor.tick();
+		const auto onTrack = shades(page.stepArea(2));
+		check(onPattern.first < 0.7f && onPattern.second > 0.9f && onTrack.first < 0.7f && onTrack.second > 0.9f,
+			"a trig of velocity 31 is white at its foot alone, on both pages");
+
+		// CUTOFF under the press: its hertz while it moves, 0 to 100 once released
+		const auto from = area("t01_flt_freq").getCentre();
+		editor.mouseDown(mouse(editor, from, from));
+		editor.mouseDrag(mouse(editor, from, from + juce::Point<int>(0, -30)));
+		editor.tick();
+		snapshot(editor, _folder.getChildFile("track-turning.png"));
+		const auto moving = memorySnapshot(editor, area("t01_flt_freq"));
+		editor.mouseUp(mouse(editor, from, from + juce::Point<int>(0, -30)));
+		editor.tick();
+		const auto still = memorySnapshot(editor, area("t01_flt_freq"));
+		int differs = 0;
+		for(int py = 0; py < still.getHeight(); ++py)
+			for(int px = 0; px < still.getWidth(); ++px)
+				differs += moving.getPixelAt(px, py) != still.getPixelAt(px, py) ? 1 : 0;
+		check(differs > 100, "CUTOFF reads in hertz while it is dragged (" + juce::String(differs) + " pixels)");
+
+		// The layer's tile while it is off: the Track's Hit, gone with its values once it is on
+		const bool shown = !page.hitArea().isEmpty();
+		auto* layer = processor.parameter("t01_layer_on");
+		layer->setValueNotifyingHost(1);
+		editor.tick();
+		check(shown && page.hitArea().isEmpty() && !area("t01_layer_level").isEmpty(),
+			"the layer's tile draws the Track's Hit while the layer is off, its values once it is on");
+		layer->setValueNotifyingHost(0);
+
+		// SIDECHAIN: its two values with its source
+		auto* source = processor.parameter("t01_duck_source");
+		const auto visible = [&](const char* _id)
+		{
+			editor.tick();
+			return std::any_of(editor.cells().begin(), editor.cells().end(), [&](const ui::Cell& _c)
+			{
+				return _c.visible && _c.parameter == processor.parameter(_id);
+			});
+		};
+		openSection(editor, 3);
+		const bool hidden = !visible("t01_duck_amount") && visible("t01_duck_source") && visible("t01_humanize");
+		source->setValueNotifyingHost(source->convertTo0to1(2));
+		const bool amount = visible("t01_duck_amount");
+		snapshot(editor, _folder.getChildFile("track-amp-focus.png"));
+		editor.showFocus(3, 1);
+		check(hidden && amount && visible("t01_duck_release"),
+			"AMP's SIDECHAIN: DUCK and DUCK RELEASE shown with its source");
+		editor.showTiles();
+		editor.tick();
+		snapshot(editor, _folder.getChildFile("track-aids.png"));
+		openSection(editor, 2);
+		// WINDOW's curve follows its width: the drawing changes with it
+		auto* filterType = processor.parameter("t01_flt_type");
+		filterType->setValueNotifyingHost(filterType->convertTo0to1(static_cast<float>(FilterType::Machinedrum)));
+		processor.parameter("t01_flt_freq")->setValueNotifyingHost(0.4f);
+		auto* width = processor.parameter("t01_flt_width");
+		const auto curve = [&](const float _width)
+		{
+			width->setValueNotifyingHost(_width);
+			editor.tick();
+			return memorySnapshot(editor, {0, page.stepArea(0).getY() - 260, editor.getWidth(), 250});
+		};
+		const auto wide = curve(1), narrow = curve(0.2f);
+		snapshot(editor, _folder.getChildFile("track-window.png"));
+		int moved = 0;
+		for(int py = 0; py < wide.getHeight(); py += 2)
+			for(int px = 0; px < wide.getWidth(); px += 2)
+				moved += wide.getPixelAt(px, py) != narrow.getPixelAt(px, py) ? 1 : 0;
+		check(moved > 200, "WINDOW's curve follows its width (" + juce::String(moved) + " pixels)");
+		editor.showPage(Editor::Page::Mix);
+		editor.showMixFocus(MixPage::MasterFocus);
+		editor.tick();
+		snapshot(editor, _folder.getChildFile("mix-master.png"));
+		check(!area("master_limiter").isEmpty(), "LIMITER in the master's values");
+	}
+
 	void run(const juce::File& _folder)
 	{
 		_folder.createDirectory();
@@ -2211,6 +2549,7 @@ namespace
 		patternList(_folder);
 		mixPage(_folder);
 		libraryPage(_folder);
+		editingAids(_folder);
 
 		using S = Processor::Section;
 		trackCoverage(editor, processor, 0, "Track page, Track 1");
@@ -3209,11 +3548,26 @@ namespace
 		editor.showMenu(true);
 		snapshot(editor, _folder.getChildFile("menu.png"));
 		{
+			// PUSH: a click moves the 64 relays, a gesture each, the Menu left open
+			struct Gestures final : juce::AudioProcessorListener
+			{
+				int ended = 0;
+				void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+				void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails&) override {}
+				void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override { ++ended; }
+			} gestures;
+			processor.addListener(&gestures);
+			click(editor, editor.menuPushArea().getCentre());
+			processor.removeListener(&gestures);
+			check(gestures.ended == parameters::RelayCount && !editor.cellArea("oversampling").isEmpty(),
+				"the Menu's push moves the 64 relays (" + juce::String(gestures.ended) + ")");
+		}
+		{
 			// SIZE's list in its place, closed by a click beside it
 			click(editor, editor.menuSizeArea().getCentre());
 			snapshot(editor, _folder.getChildFile("menu-size-selector.png"));
-			// Where the Menu had TEMPO, its panel now empty there
-			click(editor, (juce::Point<float>(ui::cx(18) + ui::Col + ui::PageDX, 178.2f + 6.3f + ui::PageDY) * 3.0f)
+			// Beside PUSH, where the panel is empty
+			click(editor, (juce::Point<float>(ui::cx(21) + ui::Col + ui::PageDX, 178.2f + 6.3f + ui::PageDY) * 3.0f)
 				.toInt());
 		}
 		editor.showMenu(false);
@@ -3281,7 +3635,7 @@ namespace
 		editor.showPage(Editor::Page::Browse);
 		snapshot(editor, _folder.getChildFile("browse.png"));
 		// Ticket 27's names: nothing drawn on Browse's five lists, the LOCKER's segments and the Menu names a brand, and
-		// the Menu holds WINDOW and AUDIO alone
+		// the Menu holds WINDOW, AUDIO and PUSH alone
 		{
 			juce::StringArray drawn;
 			ui::Painter::drawnTexts = &drawn;
@@ -3318,8 +3672,9 @@ namespace
 			check(branded.isEmpty() && drawn.contains("locker") && drawn.contains("add folder")
 				&& drawn.contains("import pack"), "Browse and the Menu: " + juce::String(drawn.size())
 				+ " texts drawn, none names a brand" + (branded.isEmpty() ? juce::String() : ": " + branded.joinIntoString(" | ")));
-			check(menu.contains("window") && menu.contains("audio") && !menu.contains("ELEKTRON CONTENT", true)
-				&& !menu.contains("IMPORT MY CONTENT", true), "the Menu: window and audio, no ELEKTRON CONTENT block");
+			check(menu.contains("window") && menu.contains("audio") && menu.contains("push")
+				&& !menu.contains("ELEKTRON CONTENT", true) && !menu.contains("IMPORT MY CONTENT", true),
+				"the Menu: window, audio and push, no ELEKTRON CONTENT block");
 		}
 		// Ticket 27: the names the list, the host and the editor show
 		machineNames(processor);

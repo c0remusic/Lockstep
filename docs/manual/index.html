@@ -132,6 +132,7 @@ ol.tight li { margin-bottom: 6px; }
 				<li>Rescan the plug-ins in your DAW, then load Lockstep on a MIDI track.</li>
 			</ol>
 			<p class="m">Close the DAW first when you replace an older version: it keeps the file open.</p>
+			<p class="m">This manual describes the current source. Version 1.0 has no undo, typed values, sidechain, humanize, limiter, WAV export, per-Track MIDI export or live MIDI output.</p>
 		</div>
 		<div class="t w6">
 			<h3>You need</h3>
@@ -158,6 +159,7 @@ ol.tight li { margin-bottom: 6px; }
 				<dt>TrackSounds</dt><dd>Sounds saved from one Track</dd>
 				<dt>Locker</dt><dd>The list of your sample folders, and the packs you imported</dd>
 				<dt>roms</dt><dd>The flash image</dd>
+				<dt>Exports</dt><dd>The WAVs you dragged into your DAW. Your sets may still play them</dd>
 			</dl>
 			<p>Every instance of Lockstep shares this folder. Copy it to move your sounds to another computer. A set keeps its own Kit, patterns and samples, so it sounds the same without the folder.</p>
 		</div>
@@ -202,6 +204,7 @@ ol.tight li { margin-bottom: 6px; }
 				<dt>shift + drag</dt><dd>Ten times finer</dd>
 				<dt>wheel</dt><dd>One step at a time</dd>
 				<dt>double-click</dt><dd>Back to its default. On a Lock, removes the Lock</dd>
+				<dt>right-click</dt><dd>Type it, then Enter. A cutoff takes <b>50</b>, <b>800 hz</b> or <b>1.2k</b>, and shows its Hz while you drag</dd>
 			</dl>
 		</div>
 		<div class="t w4">
@@ -218,6 +221,7 @@ ol.tight li { margin-bottom: 6px; }
 			<dl>
 				<dt>up, down</dt><dd>The Track before, the Track after</dd>
 				<dt>esc</dt><dd>Closes the open list or section, then deselects the steps</dd>
+				<dt>ctrl + z, y</dt><dd>Undo and redo, if your DAW passes them on</dd>
 				<dt>space</dt><dd>Goes to your DAW, like all other keys</dd>
 			</dl>
 		</div>
@@ -232,12 +236,13 @@ ol.tight li { margin-bottom: 6px; }
 				<dt>pattern</dt><dd>The 16 Tracks' steps (page 9)</dd>
 				<dt>mix</dt><dd>Levels, effects, master (page 12)</dd>
 				<dt>library</dt><dd>Kits, sounds, machines, samples (page 14)</dd>
-				<dt>menu</dt><dd>Window size, oversampling</dd>
+				<dt>menu</dt><dd>Window size, oversampling, Push's list</dd>
 			</dl>
 		</div>
 		<div class="t w4">
 			<h3>Top bar, right</h3>
 			<dl>
+				<dt>undo, redo</dt><dd>The last 100 edits: steps, chain, knobs, machines, samples, Kits loaded. A pattern that loads its own Kit forgets the sound's</dd>
 				<dt>live</dt><dd>Records what you play and turn (page 11)</dd>
 				<dt>fill</dt><dd>Plays the steps set to <b>fill</b> (page 10)</dd>
 				<dt>pattern</dt><dd>The one playing</dd>
@@ -250,6 +255,7 @@ ol.tight li { margin-bottom: 6px; }
 			<dl>
 				<dt>window</dt><dd>1280 x 672 or 1920 x 1008. Or drag the corner at the bottom right</dd>
 				<dt>oversampling</dt><dd>Off, 2x or 4x, for the drives. Higher settings alias less and use more CPU</dd>
+				<dt>midi, notes out</dt><dd>Sends the sequencer's notes to your DAW (page 11)</dd>
 			</dl>
 		</div>
 	</div>
@@ -259,17 +265,17 @@ ol.tight li { margin-bottom: 6px; }
 	<h2>Track page</h2><p>The sound and the steps of one Track</p>
 	<div class="body">
 		<div class="w7 shot"><img src="../images/lockstep-track.png" alt="The Track page">
-			<u style="left:14.6%;top:7%">1</u><u style="left:32.4%;top:7%">2</u><u style="left:55.6%;top:7%">3</u><u style="left:83.2%;top:7%">4</u><u style="left:12.6%;top:11.9%">5</u><u style="left:72.4%;top:63%">6</u><u style="left:9%;top:82.9%">7</u><u style="left:66%;top:92.4%">8</u>
+			<u style="left:14.6%;top:7%">1</u><u style="left:23%;top:7%">2</u><u style="left:55.6%;top:7%">3</u><u style="left:83.2%;top:7%">4</u><u style="left:12.6%;top:11.9%">5</u><u style="left:96%;top:33%">6</u><u style="left:9%;top:82.9%">7</u><u style="left:66%;top:92.4%">8</u>
 		</div>
 		<div class="w5 t" style="padding-top:12px">
 			<ol>
 				<li><b>The machine.</b> ‹ and › step through them; the name opens the list of all 105.</li>
-				<li><b>Colour</b> of the Track, one of ten.</li>
+				<li><b>Colour</b> of the Track, one of ten. Beside it, <b>midi</b> and <b>wav</b> take the Track out (page 11).</li>
 				<li><b>Step pages.</b> A click past the length makes the Track longer. Right-click to copy or paste a page.</li>
 				<li><b>Length</b>, 1 to 64 steps. <b>Double</b> repeats the steps to twice the length.</li>
 				<li><b>The sections.</b> Blue is the machine and its layer, orange the filter, amp and EQ, magenta the drives and sends, violet the LFOs. Click a title to open the section.</li>
-				<li><b>+n more</b> means that some values did not fit. Click it to see them.</li>
-				<li><b>The steps.</b> Click for a hit, right-click for a Lock. Green marks the step playing.</li>
+				<li><b>An empty layer</b> shows a picture of the Track's hit. Click it to hear the hit.</li>
+				<li><b>The steps.</b> Click for a hit, right-click for a Lock. The white is as high as the velocity. Green marks the step playing.</li>
 				<li><b>The pads.</b> Click one to show its Track.</li>
 			</ol>
 		</div>
@@ -288,7 +294,7 @@ ol.tight li { margin-bottom: 6px; }
 		<div class="t w4 orange"><h3>Filter <em>9 types</em></h3>
 			<p>Multimode, window, state variable, equalizer, lowpass 4, legacy LP/HP and two combs. Its envelope moves the cutoff by <b>env amt</b>; <b>key track</b> has the cutoff follow the note.</p></div>
 		<div class="t w4 orange"><h3>Amp <em>AHD or ADSR</em></h3>
-			<p><b>Level</b>, <b>pan</b> and <b>accent</b>, the boost of an accented hit. With <b>amp env</b> off the machine keeps its own decay.</p></div>
+			<p><b>Level</b>, <b>pan</b> and <b>accent</b>, the boost of an accented hit. With <b>amp env</b> off the machine keeps its own decay. <b>Humanize</b> moves each hit a little in time and velocity. <b>Sidechain</b> names a Track whose hits duck this one, by <b>duck</b>, over <b>duck release</b>.</p></div>
 		<div class="t w4 orange"><h3>EQ <em>4 types</em></h3>
 			<p>Cuts (high-pass and low-pass), peak, 3 band, fine cuts. <b>Place</b> puts it before or after the filter.</p></div>
 		<div class="t w4 magenta"><h3>Drive 1, drive 2 <em>9 types</em></h3>
@@ -374,15 +380,15 @@ ol.tight li { margin-bottom: 6px; }
 	<h2>Pattern page</h2><p>All 16 Tracks' steps. There are 128 patterns, in 8 banks</p>
 	<div class="body">
 		<div class="w7 shot"><img src="../images/lockstep-pattern.png" alt="The Pattern page">
-			<u style="left:3.6%;top:10.9%">1</u><u style="left:20%;top:6.8%">2</u><u style="left:47%;top:6.8%">3</u><u style="left:83%;top:6.8%">4</u><u style="left:6.5%;top:19.5%">5</u><u style="left:91.6%;top:77.6%">6</u><u style="left:96%;top:77.6%">7</u>
+			<u style="left:3.6%;top:10.9%">1</u><u style="left:24.6%;top:6.8%">2</u><u style="left:47%;top:6.8%">3</u><u style="left:83%;top:6.8%">4</u><u style="left:6.5%;top:19.5%">5</u><u style="left:91.6%;top:77.6%">6</u><u style="left:96%;top:77.6%">7</u>
 		</div>
 		<div class="t w5" style="padding-top:12px">
 			<ol class="tight">
 				<li><b>The pattern.</b> ‹ and › go to those in use. Its name opens all 128: a click plays one when the current one ends.</li>
-				<li><b>Copy</b>, <b>paste</b> (a second click confirms) and <b>duplicate</b>, into the next empty one. <b>Midi</b>: drag it into your DAW, or click to save a file.</li>
+				<li><b>Copy</b>, <b>paste</b> (a second click confirms) and <b>duplicate</b>, into the next empty one. <b>Midi</b> takes the pattern into your DAW (page 11).</li>
 				<li><b>Swing</b>, 50 to 80 %: how late the even steps play.</li>
 				<li><b>Length</b>: <b>auto</b> takes whole bars that hold the longest Track. Click for a fixed one, up to 512 steps. <b>Double all</b> repeats every Track.</li>
-				<li><b>A row.</b> Its number opens the Track; right-click it to copy, paste, clear or shift the row. Its name selects it.</li>
+				<li><b>A row.</b> Its number opens the Track; right-click it to copy, paste, clear or shift the row. Its name selects it. <b>M</b> mutes, <b>S</b> solos.</li>
 				<li><b>A Track's length</b>, 1 to 64.</li>
 				<li><b>Its scale</b>, from 1/8 to twice the speed.</li>
 			</ol>
@@ -399,7 +405,7 @@ ol.tight li { margin-bottom: 6px; }
 		<div class="w12"><div class="shot crop" style="height:132px"><img src="../images/lockstep-step.png" alt="STEP, for steps 3 and 7 of Track 4" style="width:1560px;left:0;top:-640px"></div></div>
 		<div class="t w4 lock"><h3>Set steps</h3><p>On the Pattern page, right-click the steps to choose. <b>STEP</b> appears at the bottom; what you set goes to every step chosen. Double-click a value to reset it.</p></div>
 		<div class="t w4"><h3>On the step itself</h3>
-			<dl><dt>x4</dt><dd>4 ratchets</dd><dt>&gt;&ensp;~</dt><dd>Accent, slide</dd><dt>‹&ensp;›</dt><dd>Early, late</dd><dt>50%&ensp;1:2</dt><dd>Its condition</dd></dl></div>
+			<dl><dt>white</dt><dd>As high as the velocity</dd><dt>x4</dt><dd>4 ratchets</dd><dt>&gt;&ensp;~</dt><dd>Accent, slide</dd><dt>‹&ensp;›</dt><dd>Early, late</dd><dt>50%&ensp;1:2</dt><dd>Its condition</dd></dl></div>
 		<div class="t w4 green"><h3>Fill</h3><p>Set some steps to <b>fill</b>, and the ones they replace to <b>not fill</b>. Click <b>fill</b> in the top bar to switch between the two.</p></div>
 		<div class="t w6"><h3>Values</h3>
 			<dl><dt>velocity</dt><dd>1 to 127</dd>
@@ -443,7 +449,9 @@ ol.tight li { margin-bottom: 6px; }
 			<p>Lockstep records into the pattern that is playing, and only while the DAW runs.</p></div>
 		<div class="t w4 green"><h3>Change pattern from the DAW</h3><p>Automate the parameter <b>Pattern</b>, or send a program change: 0 is A01, 127 is H16. The new pattern starts at the end of the current one.</p></div>
 		<div class="t w4 green"><h3>Change Kit with a pattern</h3><p>Library, <b>kits</b>: choose a Kit and click <b>load at</b> with the pattern's name. That pattern then loads the Kit whenever it starts.</p></div>
-		<div class="t w4 green"><h3>Take a pattern out</h3><p>Drag <b>midi</b> from the Pattern page onto a DAW track to get its notes as a clip. The clip does not include Locks.</p></div>
+		<div class="t w4 green"><h3>Send the notes live</h3><p>Turn on <b>notes out</b> in the menu, then set another track of your DAW to take MIDI from Lockstep. It receives notes 36 to 51 on channel 1 as the steps play.</p></div>
+		<div class="t w12 green"><h3>Take a pattern or a Track out</h3>
+			<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px" class="three"><p><b>MIDI:</b> drag <b>midi</b> from the Pattern page onto a DAW track for all 16 Tracks, or drag a row's name for that Track alone. The clip has the notes, not the Locks.</p><p><b>WAV:</b> drag <b>wav</b> from the Track page. The file has the Track's sound with its Locks, level and pan, before the sends and the master. It renders while you work; keep the button down until it is done, or take the file from the Exports folder.</p><p><b>Passes:</b> click <b>1 pass</b> for 2, 4 or 8, so that conditions and polymeters play out. A click on <b>midi</b> or <b>wav</b> saves a file instead.</p></div></div>
 	</div>
 </section>
 
@@ -482,7 +490,7 @@ ol.tight li { margin-bottom: 6px; }
 		<div class="t w3 magenta"><h3>Reverb</h3><p>Gated verb, which <b>gate</b> cuts short; lush verb and dense verb, with a shelf that shapes the decay.</p></div>
 		<div class="t w3 magenta"><h3>Chorus</h3><p>Classic, vibrato, slow sweep, bucket brigade, multi voice, wide chorus.</p></div>
 		<div class="t w3 magenta"><h3>Phaser</h3><p>Phaser, flanger, 90s rack. The rack adds a delay of its own and a sample and hold.</p></div>
-		<div class="t w12"><h3>Master</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px" class="three"><p><b>Compressor:</b> threshold, ratio, attack, release, makeup, mix, and <b>sc filter</b>, which filters what it listens to.</p><p><b>Drive:</b> overdrive or analog. <b>Volume</b> comes last.</p><p>Off by default. Moving the compressor or the drive turns it on; the bar shows the <b>gain reduction</b>.</p></div></div>
+		<div class="t w12"><h3>Master</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px" class="three"><p><b>Compressor:</b> threshold, ratio, attack, release, makeup, mix, and <b>sc filter</b>, which filters what it listens to.</p><p><b>Drive:</b> overdrive or analog. <b>Volume</b> comes next, then the <b>limiter</b>, which holds main under -0.3 dB, even with the master off.</p><p>Off by default. Moving the compressor or the drive turns it on; the bar shows the <b>gain reduction</b>.</p></div></div>
 	</div>
 </section>
 
@@ -565,7 +573,7 @@ ol.tight li { margin-bottom: 6px; }
 			<p class="m">The two talk over your computer's local network address, so Windows may ask to allow Live. One companion holds Push at a time.</p>
 			<dl style="margin-top:12px;line-height:21px;font-size:16px;row-gap:3px"><dt>white</dt><dd>The step playing; the Track or bank shown; the pattern playing</dd><dt>green</dt><dd>A hit at velocity 64 or more; a Track with hits; the next pattern</dd><dt>blue</dt><dd>A softer hit; a Track without hits; a pattern with hits</dd><dt>grey</dt><dd>An empty step or pattern; a muted Track</dd></dl></div>
 		<div class="t w12 violet"><h3>Encoders <em class="m">64 parameters that follow the Track shown, with or without the companion</em></h3>
-			<div style="display:grid;grid-template-columns:1fr 1056px;gap:24px"><p>Live opens Lockstep with an empty panel. Click <b>Configure</b> on the device, then show another Track in Lockstep: Live adds the parameters that change. Drag them into the order you want; Push shows eight at a time.</p>
+			<div style="display:grid;grid-template-columns:1fr 1056px;gap:24px"><div><p>Live opens Lockstep with an empty panel. Click <b>Configure</b> on the device, then in Lockstep click <b>menu</b> and, under <b>push</b>, <b>fill</b>. The 64 arrive in this order, and Push shows eight at a time. Switch Configure off.</p><p class="m">Version 1.0 has no <b>fill</b>: show another Track instead, and Live adds the values that change.</p></div>
 			<div class="banks"><div>Machine 1<br>Machine 2<br>Machine 3<br>Machine 4<br>Machine 5<br>Machine 6<br>Machine 7<br>Machine 8</div><div>Track<br>Level<br>Pan<br>Note<br>Snd Delay<br>Snd Reverb<br>Snd Chorus<br>Snd Phaser</div><div>Flt Type<br>Flt Mode<br>Cutoff<br>Resonance<br>Flt Width<br>Env Attack<br>Env Decay<br>Env Depth</div><div>Drv1 Type<br>Drv1 Amt<br>Drv1 Mix<br>Drv1 Place<br>Drv2 Type<br>Drv2 Amt<br>Drv2 Mix<br>Drv2 Place</div><div>EQ Type<br>EQ Place<br>EQ 1<br>EQ 2<br>EQ 3<br>EQ 4<br>EQ 5<br>EQ 6</div><div>Attack<br>Hold<br>Decay<br>Sustain<br>Release<br>Amp Mode<br>Amp Env<br>Accent</div><div>L1 Target<br>L1 Depth<br>L1 Wave<br>L1 Trig<br>L1 Sync<br>L1 Note<br>L1 Rate<br>L1 Feel</div><div>L2 Target<br>L2 Depth<br>L2 Wave<br>L2 Trig<br>L2 Sync<br>L2 Note<br>L2 Rate<br>L2 Feel</div></div></div></div>
 	</div>
 </section>
@@ -584,7 +592,7 @@ sheets.forEach((s, i) => {
 	const first = g => '#' + sheets.find(x => x.dataset.group === g).id;
 	s.insertAdjacentHTML('afterbegin', `<div class="bar"><a class="logo" href="#top"><i></i><i></i><b>LOCKSTEP</b></a><nav>${
 		groups.map(g => `<a href="${first(g)}"${g === s.dataset.group ? ' class="on"' : ''}>${g}</a>`).join('')
-	}</nav><span class="ver">manual 1.0</span></div>`);
+	}</nav><span class="ver">manual</span></div>`);
 	s.insertAdjacentHTML('beforeend', `<div class="steps">${
 		sheets.map((x, k) => `<a href="#p${k + 1}"${k === i ? ' class="on"' : ''}><i></i><span>${k + 1} ${x.dataset.name}</span></a>`).join('')
 	}</div>`);

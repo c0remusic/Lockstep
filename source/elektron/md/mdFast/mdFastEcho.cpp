@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
-#include <emmintrin.h>
+#include "elektronSimd.h"
 
 #include "mdFastDsp.h"
 

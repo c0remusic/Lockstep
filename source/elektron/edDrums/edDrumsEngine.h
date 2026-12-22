@@ -309,6 +309,8 @@ namespace elektron::drums
 				m_master->settle();
 			m_masterOn = _on;
 		}
+		// A limiter on Main, after the master and whether that is on or not, off until set on: no latency (Limiter)
+		void setLimiter(const bool _on) { m_limiterOn = _on; }
 		// Beats per minute, for the Machinedrum's machines that read the tempo and for the LFOs
 		void setTempo(double _bpm);
 
@@ -323,6 +325,12 @@ namespace elektron::drums
 
 		// A Hit of _track silences the Tracks of _targets, a bit each, whatever their family, where the Hit sounds
 		void setChokes(int _track, uint32_t _targets);
+
+		// The sidechain: _track dips where each Hit of _source sounds (-1 none, itself counts as none), by _amount of
+		// its level (0-127, 127 to silence), and comes back over duckSeconds(_release). The dip falls in CutSamples, a
+		// cut's ramp, and takes the Track's sends with it. _source's level does not count: at 0 it ducks unheard
+		void setDuck(int _track, int _source, int _amount, int _release);
+		static double duckSeconds(int _release);
 
 		// A lock of machine parameter _index for the Hit that follows at this sample, until the Track's next Hit
 		void lock(int _track, int _index, uint8_t _value);
@@ -438,6 +446,11 @@ namespace elektron::drums
 			float peak = 0;					// the largest |sample| the Track gave the mix since takePeak
 			int output = 0;
 			uint32_t chokes = 0;
+			int duckSource = -1;			// setDuck's
+			float duckAmount = 0, duckFall = 0;	// ... the dip's depth, and what it comes back by a host sample
+			int64_t duckAt = Never;			// where the source's Hit sounds
+			bool ducking = false;			// the dip still going down
+			float duck = 0;					// where it stands, 0 to 1
 			int accent = 0;
 			double repeatQuarters = 0;		// setRepeatNote's
 			Family chainFamily = Family::Off;	// the family whose default chain it last took
@@ -504,6 +517,8 @@ namespace elektron::drums
 		// _sample in the Track's slot of the bank and the grains' sources
 		void placeSample(int _track, const Sample* _sample);
 		void cut(int _track);
+		void duck(Track& _t, float* _samples, int _count);
+		void finishMain(float* _left, float* _right, int _count);
 		void hitMachinedrum(int _track, int _velocity, float _gain);
 		void hitSyntakt(int _track, int _velocity, float _gain);
 		void takeMoves(int _track, bool _settle = false);
@@ -626,6 +641,8 @@ namespace elektron::drums
 		std::unique_ptr<Sends> m_sends;
 		std::unique_ptr<Master> m_master;
 		bool m_masterOn = false;
+		Limiter m_limiter;
+		bool m_limiterOn = false;
 		std::unique_ptr<Chain> m_mdChain;
 		std::unique_ptr<Block> m_mdIn;
 		uint32_t m_tempo = 120 * 24;

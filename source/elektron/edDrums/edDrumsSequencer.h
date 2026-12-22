@@ -110,6 +110,8 @@ namespace elektron::drums
 		// the longest Track, its length at its own scale. length() is the length played, in steps of 1/16
 		static constexpr int AutoLength = 0;
 		int length() const;
+		// Whether _o plays the same: its values, steps and each step's Locks in order, wherever its pool holds them
+		bool same(const Pattern& _o) const;
 
 		// Sets a lock, adding it to the step (a step with no trig becomes a lock without note); _sample a SampleLock's
 		void setLock(int _track, int _index, uint16_t _parameter, float _value, uint64_t _sample = 0);
@@ -146,6 +148,7 @@ namespace elektron::drums
 		bool accent = false;
 		bool trig = false;				// false: apply the locks, no Hit
 		bool off = false;				// the end of a Hit with a gate: nothing else
+		bool gated = false;				// a Hit whose step has a gate: an `off` follows, unless the Track hits before
 		bool slide = false;
 		bool retrig = false;			// a ratchet's Hit after the first: its step's locks again
 		uint8_t note = NoNote;			// the step's note, NoNote for the Track's
@@ -209,6 +212,14 @@ namespace elektron::drums
 		bool mute(const int _track) const { return m_mute[_track]; }
 		bool solo(const int _track) const { return m_solo[_track]; }
 		bool silenced(int _track) const;
+		// A Track's Hits played off the grid, _amount 0 (none) to 127: each up to HumanizeQuarters early or late and up
+		// to HumanizeVelocity softer or harder, drawn from the seed, the pattern's pass and the step, so that the same
+		// pass plays the same whatever the blocks. Not an edit (copyEdits leaves it): given before process(). A step
+		// keeps the amount given when process() first looked at it, up to two steps ahead, so that an amount that moves
+		// neither plays a step twice nor skips one
+		static constexpr double HumanizeQuarters = 1.0 / 24;
+		static constexpr int HumanizeVelocity = 24;
+		void setHumanize(const int _track, const int _amount) { m_humanize[static_cast<size_t>(_track)] = _amount; }
 
 		// The chain: its entries in order, MaxChain at most. Asked for (requestChain), it takes over at the end of the
 		// pattern playing, and where it stands follows the host's position alone: its passes laid end to end from
@@ -245,16 +256,33 @@ namespace elektron::drums
 		// False while the transport stands still
 		bool nearestStep(int _track, double _quarters, int& _step, int& _timing) const;
 
-		// A Standard MIDI File of one pass of _pattern, as the sequencer plays it from position 0 with _seed and fill off
+		// A Standard MIDI File of _pattern, as the sequencer plays it from position 0 with _seed and fill off
 		// (spec 7: notes 36-51 on channel 1, no Locks): 960 ticks a quarter at 120 BPM, a Hit's note ending at its gate,
 		// or for a step without one at the Track's next Hit or after a 16th, whichever comes first
 		static constexpr int MidiTicks = 960;
-		static std::vector<uint8_t> patternMidi(const Pattern& _pattern, uint32_t _seed);
+		struct MidiExport
+		{
+			int track = -1;			// one Track's Hits alone, -1 for all
+			int passes = 1;			// the pattern this many times, its conditions counting them
+			std::array<int, SeqTracks> humanize{};
+		};
+		static std::vector<uint8_t> patternMidi(const Pattern& _pattern, uint32_t _seed, const MidiExport& _export);
 
 		// For a plug-in that edits one copy and plays another: the patterns, mutes, seed and fill of _from (allocates),
 		// and where _from's playback stands (allocates nothing), which a copy that takes over from it carries on from;
 		// copied out first where _from may be written once given back (handoff::TripleBuffer)
 		void copyEdits(const Sequencer& _from);
+
+		// What an undo takes back: the patterns, shared with this copy until either is edited, and the chain. Neither
+		// the mutes and solos nor the fill, which are played rather than written
+		struct Edits
+		{
+			std::vector<std::shared_ptr<Pattern>> patterns;
+			std::vector<ChainEntry> chain;
+		};
+		Edits edits() const;
+		void setEdits(const Edits& _edits);
+
 		struct Playback;
 		Playback playback() const;
 		void takePlayback(const Playback& _from);
@@ -267,6 +295,14 @@ namespace elektron::drums
 			int track;
 			int n;			// step number since the pattern started
 			double time;	// quarters
+			int humanize;	// the step's amount
+		};
+		// A Track's HUMANIZE by step: the last step of the pass looked at, and the last ones' amounts, by step modulo 8
+		// (a block looks back five steps at most into those the one before looked at)
+		struct Humanized
+		{
+			int last = -1;
+			std::array<uint8_t, 8> amounts{};
 		};
 		struct Retrig
 		{
@@ -274,6 +310,7 @@ namespace elektron::drums
 			uint8_t track, velocity;
 			bool accent;
 			uint8_t pattern, step;		// whose locks it plays, read when it sounds
+			bool gated;					// whether its end was queued with the first Hit's
 		};
 		struct Segment		// the part of a block a pattern plays
 		{
@@ -293,6 +330,7 @@ namespace elektron::drums
 		double patternLength(int _pattern) const;
 		void locateChain(double _quarters);
 		void collect(const Pattern& _p, const Segment& _s);
+		uint64_t humanizeBits(int _track, int _n) const;
 		bool evaluate(const Pattern& _p, const Candidate& _c);
 		void emit(const Pattern& _p, const Candidate& _c, const Segment& _s, Events& _out);
 		void flushRetrigs(double _blockStart, double _samplesPerQuarter, int _length, Events& _out);
@@ -302,6 +340,8 @@ namespace elektron::drums
 		std::array<bool, SeqTracks> m_mute;
 		std::array<bool, SeqTracks> m_solo;
 		std::array<bool, SeqTracks> m_last;		// the last conditional step passed, for Pre and Nei
+		std::array<int, SeqTracks> m_humanize{};
+		std::array<Humanized, SeqTracks> m_humanized{};
 		uint32_t m_seed = 1;
 		bool m_fill = false;
 		std::array<ChainEntry, MaxChain> m_chain{};
@@ -329,6 +369,7 @@ namespace elektron::drums
 		struct Playback
 		{
 			std::array<bool, SeqTracks> last{};
+			std::array<Humanized, SeqTracks> humanized{};
 			bool playing = false;
 			int current = 0, requested = -1;
 			bool chainOn = false;

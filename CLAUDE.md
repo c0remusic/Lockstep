@@ -63,7 +63,8 @@ Before every commit and push, one script (its test list is the gate's: add a new
 pwsh -NoProfile -File scripts\windows\gate.ps1 -Log <file>
 ```
 
-It builds the gate's targets, runs ctest on them with `--output-on-failure`, and ends on `GATE GREEN` (exit 0) or
+It builds the gate's targets, runs ctest on them with `--output-on-failure` (the tests that time nothing six at a time,
+`-Jobs`, then those that time something one at a time), and ends on `GATE GREEN` (exit 0) or
 `GATE RED` (exit 1). The log holds the build's errors, the machine's load before the tests, each test's line, the failing
 tests' own messages (the whole ctest output beside it, `<log>.ctest.txt`), and the elapsed time. It keeps the display on
 while it runs (`edDrumsVst3HostTest` captures the editor's window, which a sleeping display leaves blank).

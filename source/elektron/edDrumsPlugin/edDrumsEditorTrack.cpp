@@ -72,6 +72,12 @@ namespace elektron::drums
 			return {vx(colX(_t.col)), vy(_t.y), v25(span(_t.cols)),
 				v25(TileHead + static_cast<float>(_t.lines) * ValueLine)};
 		}
+		// Where the layer's tile draws the Track's Hit while the layer is off, its values not shown
+		juce::Rectangle<float> hitBox()
+		{
+			const auto t = tileBox(tileOf(SLayer, -1));
+			return t.withTop(t.getY() + v25(TileHead + 12)).withTrimmedBottom(v25(8));
+		}
 		// A word on a tile's line: the box a Choice or a Kind cell takes for its text at _x, _baseline, _w mm wide at
 		// _px, its text in the middle of its height
 		juce::Rectangle<float> wordCell(const float _x, const float _baseline, const float _w, const float _px)
@@ -230,9 +236,26 @@ namespace elektron::drums
 			return labels;
 		}
 
-		// The filter's response, drawn: a biquad's, an EQ's bell, or the Machinedrum's (t.js biq). _mode: Filter Mode's
+		// A two-pole low- or high-pass at _fc, in dB (t.js biq)
+		std::function<float(float)> biquad(const float _fc, const float _q, const bool _hp)
+		{
+			const float w0 = 2 * juce::MathConstants<float>::pi * _fc / 44100, al = std::sin(w0) / (2 * _q),
+				co = std::cos(w0), a0 = 1 + al, a1 = -2 * co, a2 = 1 - al;
+			const float b0 = _hp ? (1 + co) / 2 : (1 - co) / 2, b1 = _hp ? -(1 + co) : 1 - co, b2 = b0;
+			return [=](const float _f)
+			{
+				const float o = 2 * juce::MathConstants<float>::pi * _f / 44100, cr = std::cos(o), ci = std::sin(o),
+					c2 = std::cos(2 * o), s2 = std::sin(2 * o);
+				const float nr = b0 + b1 * cr + b2 * c2, ni = b1 * ci + b2 * s2, dr = a0 + a1 * cr + a2 * c2,
+					di = a1 * ci + a2 * s2;
+				return 10 * std::log10((nr * nr + ni * ni) / (dr * dr + di * di) + 1e-9f);
+			};
+		}
+
+		// The filter's response, drawn: a biquad's, an EQ's bell, or WINDOW's, from _fc to _top. _mode: Filter Mode's
 		// choice, LP, HP, EQ1-EQ5, OFF
-		std::function<float(float)> response(const float _fc, const float _q, FilterType _type, int _mode)
+		std::function<float(float)> response(const float _fc, const float _q, FilterType _type, int _mode,
+			const float _top)
 		{
 			constexpr int Hp = 1, Eq1 = 2, Eq5 = 6, ModeOff = 7;
 			// The DT2's as the nearest drawn: a low-pass, EQUALIZER a bell, LEGACY its mode, the combs flat
@@ -255,24 +278,19 @@ namespace elektron::drums
 					return 12 * std::exp(-l * l) * std::min(1.5f, _q / 3);
 				};
 			}
+			// Its high-pass at the bottom edge and its low-pass at the top one, two two-pole stages each, the resonance
+			// at both; an edge at an end of the range is open and has none (md::fast::Filter::set)
 			if(_type == FilterType::Machinedrum)
+			{
+				const float each = std::sqrt(_q);
+				const auto low = biquad(_fc, _fc > 20 ? each : 0.71f, true);
+				const auto high = biquad(_top, _top < 20000 ? each : 0.71f, false);
 				return [=](const float _f)
 				{
-					const float l = std::log2(_f / _fc);
-					return -24 * std::pow(l / 2.5f, 2.0f) * (1 - std::exp(-std::abs(l))) + _q;
+					return (_fc > 20 ? 2 * low(_f) : 0.0f) + (_top < 20000 ? 2 * high(_f) : 0.0f);
 				};
-			const float w0 = 2 * juce::MathConstants<float>::pi * _fc / 44100, al = std::sin(w0) / (2 * _q),
-				co = std::cos(w0), a0 = 1 + al, a1 = -2 * co, a2 = 1 - al;
-			const bool hp = _mode == Hp;
-			const float b0 = hp ? (1 + co) / 2 : (1 - co) / 2, b1 = hp ? -(1 + co) : 1 - co, b2 = b0;
-			return [=](const float _f)
-			{
-				const float o = 2 * juce::MathConstants<float>::pi * _f / 44100, cr = std::cos(o), ci = std::sin(o),
-					c2 = std::cos(2 * o), s2 = std::sin(2 * o);
-				const float nr = b0 + b1 * cr + b2 * c2, ni = b1 * ci + b2 * s2, dr = a0 + a1 * cr + a2 * c2,
-					di = a1 * ci + a2 * s2;
-				return 10 * std::log10((nr * nr + ni * ni) / (dr * dr + di * di) + 1e-9f);
-			};
+			}
+			return biquad(_fc, _q, _mode == Hp);
 		}
 
 		float wave(const LfoShape _shape, const float _u)
@@ -361,6 +379,16 @@ namespace elektron::drums
 	juce::Rectangle<int> TrackPage::colourArea() const
 	{
 		return m_host.toPx(m_colour);
+	}
+
+	juce::Rectangle<int> TrackPage::exportArea(const int _word) const
+	{
+		return m_host.toPx(m_exports[static_cast<size_t>(juce::jlimit(0, 2, _word))]);
+	}
+
+	juce::Rectangle<int> TrackPage::hitArea() const
+	{
+		return m_section < 0 && !m_machines && tileOff(SLayer, -1) ? m_host.toPx(hitBox()) : juce::Rectangle<int>();
 	}
 
 	juce::Rectangle<int> TrackPage::padArea(const int _track) const
@@ -507,11 +535,11 @@ namespace elektron::drums
 
 	juce::String TrackPage::contentKey() const
 	{
-		// A stage turned off or on hides or shows its tile's values; the length moves DOUBLE
+		// A stage turned off or on hides or shows its tile's values, SIDECHAIN its two; the length moves DOUBLE
 		juce::String key;
 		for(const auto& t : Tiles)
 			key << (tileOff(t.section, t.drive) ? 1 : 0);
-		key << "/" << trackLength();
+		key << (choiceOf(*trackParameter("duck_source")) ? 1 : 0) << "/" << trackLength();
 		return key;
 	}
 
@@ -557,6 +585,30 @@ namespace elektron::drums
 		});
 		if(target != t.choices.end())
 			std::rotate(t.choices.begin(), target, target + 1);
+		// PITCH in the place of the TUNE it holds, which is not shown
+		const auto pitch = std::find_if(t.values.begin(), t.values.end(), [&t](const int _k)
+		{
+			return t.items[static_cast<size_t>(_k)].tune != nullptr;
+		});
+		if(pitch != t.values.end())
+		{
+			const auto* tune = t.items[static_cast<size_t>(*pitch)].tune;
+			const auto held = std::find_if(t.values.begin(), t.values.end(), [&](const int _k)
+			{
+				return t.items[static_cast<size_t>(_k)].parameter == tune;
+			});
+			if(held != t.values.end())
+			{
+				std::iter_swap(pitch, held);
+				std::rotate(pitch, pitch + 1, t.values.end());
+			}
+		}
+		// The amp's times and an LFO's rate are one or the other as its mode says: the one not shown takes no place
+		if(_section == SAmp || _section == SLfo1 || _section == SLfo2)
+			std::stable_partition(t.values.begin(), t.values.end(), [&t](const int _k)
+			{
+				return t.items[static_cast<size_t>(_k)].visible;
+			});
 		return t;
 	}
 
@@ -623,6 +675,29 @@ namespace elektron::drums
 		}
 		m_host.watch(m_colour.getUnion({vx(NumberBox.getX()), vy(NumberBox.getY()), v25(NumberBox.getWidth()),
 			v25(NumberBox.getHeight())}), [this] { return static_cast<uint64_t>(processor().trackColour(track())); });
+		// The Track's part of the pattern as a file: MIDI, WAV, and over how many passes, as the Pattern page's
+		float x = vx(colX(4));
+		const juce::String words[]{"midi", "wav", passesText(m_host.midiPasses())};
+		for(size_t w = 0; w < 3; ++w)
+		{
+			const float wide = Painter::widthV25(words[w], 13, 600);
+			m_exports[w] = wordHitV25(x, vy(ColourBase), wide, 13);
+			m_texts.push_back({words[w], x, vy(ColourBase), 13, w == 2 ? look::mid : look::ink, 600});
+			x += wide + v25(16);
+			Hit word;
+			word.r = m_exports[w];
+			word.keepsLocks = true;
+			if(w == 2)
+			{
+				word.click = [this] { m_host.stepMidiPasses(); };
+				m_host.addHit(std::move(word));
+				continue;
+			}
+			const auto what = w ? PageHost::Export::Wav : PageHost::Export::Midi;
+			word.click = [this, what] { m_host.exportFile(what, track()); };
+			word.cursor = juce::MouseCursor::DraggingHandCursor;
+			m_host.addFileHit(std::move(word), what, track());
+		}
 	}
 
 	void TrackPage::buildTiles()
@@ -685,6 +760,22 @@ namespace elektron::drums
 				sample.r = m_layerBox;
 				sample.click = [this] { m_host.chooseSample(Processor::layerSlot(track())); };
 				m_host.addHit(std::move(sample));
+				if(name.isEmpty())
+					m_texts.push_back({"drop one here", m_layerBox.getRight() + v25(12), titleBase, 13, Dim, 500});
+				// Off, its values are not shown: the Track's Hit in their place, which a click plays
+				if(off)
+				{
+					Hit listen;
+					listen.r = hitBox();
+					listen.click = [this] { processor().auditionPreview(); };
+					m_host.addHit(std::move(listen));
+					m_host.watch(hitBox(), [this]
+					{
+						const auto preview = processor().trackPreview();
+						const uint64_t h = (preview ? preview->serial : 0) * 2 + (processor().previewPending() ? 1 : 0);
+						return mix(h, reinterpret_cast<uintptr_t>(processor().trackSample(track())));
+					});
+				}
 			}
 			// An LFO's ASSIGN at its tile's right
 			if((t.section == SLfo1 || t.section == SLfo2) && !off)
@@ -701,7 +792,7 @@ namespace elektron::drums
 			// Sampler's grain is its kind, its Machine 9 kept off the slots
 			const int capacity = t.cols * t.lines;
 			const auto* grain = m_grainBox.isEmpty() ? nullptr : trackParameter("m9");
-			int slot = 0;
+			int slot = 0, over = 0, lines = 0;	// ... the values shown past them, the lines of slots taken
 			for(const int v : items.values)
 			{
 				auto item = items.items[static_cast<size_t>(v)];
@@ -711,13 +802,21 @@ namespace elektron::drums
 					m_host.addSoundCell(item, Look::Value, slotBox(t, 0), hue, 26);
 					continue;
 				}
-				item.visible = item.visible && !off && slot < capacity;
+				const bool wanted = item.visible && !off;
+				item.visible = wanted && slot < capacity;
+				over += wanted && !item.visible ? 1 : 0;
+				if(item.visible)
+					lines = slot / t.cols + 1;
 				m_host.addSoundCell(item, Look::Value, slotBox(t, std::min(slot, capacity - 1)), hue, 26);
 				++slot;
 			}
-			const int over = off ? 0 : std::max(0, slot - capacity);
-			// Its choices on the line under its name, as many as its width holds, the rest behind "+n more" with the
-			// values it has no slot for: their name, then their word
+			// Its choices on the line under its name, then on lines in what its values leave free, 22 apart; the rest
+			// behind "+n more" with the values it has no slot for: their name, then their word
+			std::vector<float> bases{lineBase};
+			for(float y = TileHead + static_cast<float>(lines) * ValueLine + 18;
+				y <= TileHead + static_cast<float>(t.lines) * ValueLine - 6; y += 22)
+				bases.push_back(vy(t.y + y));
+			size_t line = 0;
 			float cx = 0;
 			int more = 0;
 			for(size_t c = 0; c < items.choices.size(); ++c)
@@ -725,14 +824,19 @@ namespace elektron::drums
 				auto item = items.items[static_cast<size_t>(items.choices[c])];
 				const float wd = Painter::widthV25(item.name, 13, 500) + choiceGap(13) + wordWidth(item, 13);
 				const int after = static_cast<int>(items.choices.size() - c - 1) + over;
-				const float room = after > 0
+				if(more == 0 && cx > 0 && cx + wd > width && line + 1 < bases.size())
+				{
+					++line;
+					cx = 0;
+				}
+				const float room = after > 0 && line + 1 == bases.size()
 					? Painter::widthV25("+" + juce::String(after + 1) + " more", 13, 500) + v25(16) : 0;
 				if(more > 0 || cx + wd > width - room)
 				{
 					++more;
 					item.visible = false;
 				}
-				m_host.addSoundCell(item, Look::Choice, wordCell(x + cx, lineBase, wd, 13), hue, 13);
+				m_host.addSoundCell(item, Look::Choice, wordCell(x + cx, bases[line], wd, 13), hue, 13);
 				if(item.visible)
 					cx += wd + v25(16);
 			}
@@ -740,9 +844,9 @@ namespace elektron::drums
 			if(more > 0)
 			{
 				const auto text = "+" + juce::String(more) + " more";
-				m_texts.push_back({text, x + cx, lineBase, 13, look::mid, 500});
+				m_texts.push_back({text, x + cx, bases[line], 13, look::mid, 500});
 				Hit open;
-				open.r = wordHitV25(x + cx, lineBase, Painter::widthV25(text, 13, 500), 13);
+				open.r = wordHitV25(x + cx, bases[line], Painter::widthV25(text, 13, 500), 13);
 				open.click = [this, s = t.section] { m_host.showFocus(s, 0); m_host.assign(m_host.press().assign); };
 				open.keepsLocks = true;
 				m_host.addHit(std::move(open));
@@ -1210,7 +1314,7 @@ namespace elektron::drums
 			m_host.watch(stepBox(i).expanded(v25(4)), [this, i]
 			{
 				const int n = m_host.stepPage() * 16 + i, t = track();
-				uint64_t h = mix(0, m_host.pattern().step(t, n).trig ? 1 : 0);
+				uint64_t h = hashStep(0, m_host.pattern().step(t, n));
 				h = mix(h, processor().playingStep(t) == n ? 1 : 0);
 				return mix(h, lockedSections(n));
 			});
@@ -1282,12 +1386,13 @@ namespace elektron::drums
 		_p.textV25(m_double.getX(), vy(StepsHeadBase), "double", 13, length * 2 <= SeqSteps ? look::mid : look::low,
 			600);
 
-		// The steps: a trig filled, an empty step outlined, past the length dim; chosen for Locks a red bar across its
+		// The steps: a trig filled to its velocity with its marks, an empty step outlined, past the length dim; chosen
+		// for Locks a red bar across its
 		// top, as a pad carries its Track's colour; a mark for each section the step locks, in its family's colour;
 		// under them a band for each beat of four and the numbers; the step playing half lit, a green line under it
 		const auto& pattern = m_host.pattern();
 		const int t = track(), playing = processor().playingStep(t);
-		const juce::Colour filled{0xffF2F2EE}, filledPast{0xff5A5A58}, edge{0xff5A5A58}, lit{0xff3A3A38};
+		const juce::Colour edge{0xff5A5A58}, lit{0xff3A3A38};
 		for(int i = 0; i < 16; ++i)
 		{
 			const int n = shown * 16 + i;
@@ -1299,7 +1404,7 @@ namespace elektron::drums
 				continue;
 			const bool past = n >= length;
 			if(pattern.step(t, n).trig)
-				_p.rect(b.getX(), b.getY(), b.getWidth(), b.getHeight(), past ? filledPast : filled, v25(3));
+				drawTrig(_p, b, pattern.step(t, n), past);
 			else
 			{
 				if(n == playing)
@@ -1411,6 +1516,8 @@ namespace elektron::drums
 				_p.words(vx(16), vy(FocusFoot), {"assign"}, armed ? 0 : -1, Px{16}, familyColour(m_section), WordGap);
 		}
 
+		if(m_section < 0 && !m_machines && tileOff(SLayer, -1))
+			drawSoundSection(_p, SVoice, hitBox());
 		if(m_section >= 0 && !m_machines)
 		{
 			const int s = m_section;
@@ -1566,6 +1673,12 @@ namespace elektron::drums
 				add(ids[i], names[i], icons[i], "ae").visible = adsr ? adsrs[i] : ahd[i];
 			auto& mode = add("amp_mode", "mode", Icon::Choice, "ae");
 			mode.labels = {"ahd", "adsr"};
+			// What moves its Hits about, and the Track whose Hits turn it down
+			add("humanize", "humanize", Icon::Depth, "a");
+			const bool ducked = choiceOf(*t("duck_source")) != 0;
+			add("duck_source", "sidechain", Icon::Choice, "a");
+			add("duck_amount", "duck", Icon::Depth, "a").visible = ducked;
+			add("duck_release", "duck release", Icon::Release, "a").visible = ducked;
 			break;
 		}
 		case SEq:
@@ -1770,7 +1883,8 @@ namespace elektron::drums
 						/ static_cast<float>(sample->pcm.size()) * w;
 					_p.line(mx, y, mx, _r.getBottom(), look::mid, 0.2f);
 				}
-				_p.text(_r.getRight() - 1.5f, _r.getBottom() - 1.8f, "grid", Px{12}, look::ink, 500, Align::Right);
+				if(m_section == SVoice)
+					_p.text(_r.getRight() - 1.5f, _r.getBottom() - 1.8f, "grid", Px{12}, look::ink, 500, Align::Right);
 			}
 			if(const auto preview = processor().trackPreview(); preview && !preview->mid.empty())
 			{
@@ -1829,7 +1943,8 @@ namespace elektron::drums
 		{
 			const auto type = static_cast<FilterType>(m_host.choiceOf(trackParameter("flt_type")->getParameterID()));
 			const auto f = response(20 * std::pow(1000.0f, v("flt_freq")), 0.6f + v("flt_res") * 9, type,
-				m_host.choiceOf(trackParameter("flt_mode")->getParameterID()));
+				m_host.choiceOf(trackParameter("flt_mode")->getParameterID()),
+				20 * std::pow(1000.0f, std::min(1.0f, v("flt_freq") + v("flt_width"))));
 			std::vector<juce::Point<float>> pts;
 			for(int i = 0; i <= 120; ++i)
 			{

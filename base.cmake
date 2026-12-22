@@ -68,8 +68,10 @@ elseif(APPLE)
 	    "-framework QuartzCore"  	
 	)
 	# Keep release builds linkable within bounded disk and memory budgets.
-	string(APPEND CMAKE_C_FLAGS_RELEASE " -funroll-loops -Ofast -fno-lto -fno-stack-protector")
-	string(APPEND CMAKE_CXX_FLAGS_RELEASE " -funroll-loops -Ofast -fno-lto -fno-stack-protector")
+	# -O3, not -Ofast: Clang's fast math reorders the SSE2 code's operations too, which MSVC's /fp:fast leaves as
+	# written, and takes std::isfinite for true. No fused multiply-add on ARM64, for the x64 build's rounding
+	string(APPEND CMAKE_C_FLAGS_RELEASE " -funroll-loops -O3 -ffp-contract=off -fno-lto -fno-stack-protector")
+	string(APPEND CMAKE_CXX_FLAGS_RELEASE " -funroll-loops -O3 -ffp-contract=off -fno-lto -fno-stack-protector")
 	# The plug-in's bundles without the code nothing calls (the linker keeps it all by default)
 	string(APPEND CMAKE_MODULE_LINKER_FLAGS_RELEASE " -Wl,-dead_strip")
 	string(APPEND CMAKE_SHARED_LINKER_FLAGS_RELEASE " -Wl,-dead_strip")

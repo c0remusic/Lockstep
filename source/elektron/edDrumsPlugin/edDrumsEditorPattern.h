@@ -35,6 +35,8 @@ namespace elektron::drums
 		// page shown, its length, DOUBLE, its scale; the head's swing, common length, DOUBLE ALL; STEP's value _v
 		juce::Rectangle<int> numberArea(int _track) const;
 		juce::Rectangle<int> nameArea(int _track) const;
+		juce::Rectangle<int> muteArea(int _track) const;	// its M and S
+		juce::Rectangle<int> soloArea(int _track) const;
 		juce::Rectangle<int> stepArea(int _track, int _i) const;
 		juce::Rectangle<int> lengthArea(int _track) const;
 		juce::Rectangle<int> doubleArea(int _track) const;
@@ -43,7 +45,8 @@ namespace elektron::drums
 		juce::Rectangle<int> patternLengthArea() const;
 		juce::Rectangle<int> doubleAllArea() const;
 		juce::Rectangle<int> stepValueArea(int _v) const;
-		// The head's pattern (a click opens the list), its arrows (-1, 1), COPY, PASTE and DUPLICATE (0-2); the list's
+		// The head's pattern (a click opens the list), its arrows (-1, 1), COPY, PASTE, DUPLICATE, MIDI and its passes
+		// (0-4); the list's
 		// pattern _index; the chain's ON, entry _i's box, repeats, FILL and remove, its +
 		juce::Rectangle<int> patternArea() const;
 		juce::Rectangle<int> arrowArea(int _step) const;
@@ -84,6 +87,8 @@ namespace elektron::drums
 		int stepValue(int _v, const Step& _step) const;
 		void setStepValue(int _v, int _value);
 		juce::String stepText(int _v, int _value) const;
+		// STEP's value _v, _low to _high, typed
+		void typeStepValue(int _v, int _low, int _high, const juce::String& _text);
 		// A number of the head or a row moved by a drag (8 px a unit) or the wheel
 		void dragNumber(ui::Hit& _hit, std::function<int()> _get, std::function<void(int)> _set, int _low, int _high);
 		Processor& processor() const { return m_host.drumsProcessor(); }

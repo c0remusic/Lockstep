@@ -12,6 +12,8 @@
 #   is run once more: green on the second run, the gate says so and names the load ("timing test failed under load,
 #   passed on its second run"); red twice, the gate is red.
 # - Every other test's failure is red at once.
+# - The tests without a wall-clock bound run $Jobs at a time, then the timing tests and those of $aloneTests one at a time,
+#   on a machine the gate no longer loads.
 # - A test that skips (exit 77: its firmware, OS or vectors not found) is red too: ctest counts it as passed, and a
 #   skipped test proves nothing. The log names each one, and the Syntakt variables the gate could not set; any data
 #   missing (the variables above, the flash image, X.20's OS) is red before the build, since a test that skips a part
@@ -20,6 +22,8 @@ param(
     [string]$Log = (Join-Path ([System.IO.Path]::GetTempPath()) "lockstep-gate.log"),
     # Lockstep's build, on JUCE 9 (source/CMakeLists.txt, gearmulator_LOCKSTEP), configured here the first time
     [string]$LockstepBuild = "temp\cmake_lockstep",
+    # Tests run at once, but those that run alone (below)
+    [int]$Jobs = 6,
     [string]$SyntaktData = "C:\dev\elektron\elektron-work",
     [string]$SyntaktOs = "$env:USERPROFILE\Downloads\Syntakt OS 1.40A\Syntakt OS\Syntakt_OS1.41.syx"
 )
@@ -41,6 +45,8 @@ $tests = $targets + @("mdSlideFirmwareTest", "stEngineOracleTestScalar", "stMain
 $timingTests = @("mdDrumsEngineTest", "mdFastTrackFxTest", "mdFastSendsTest",
     "stFastSendFxTest", "edDrumsEngineTest", "edDrumsVst3HostTest", "edDrumsRateTest", "edDrumsWorstKitCost", "edDrumsLayerTest",
     "edDrumsVintageTest", "edDrumsSampleLockTest")
+# Tests that bound a cost too, by the way: alone, but red at their first failure
+$aloneTests = @("edDrumsAnalogTest", "mdDrumsDeviceTest")
 
 $rom = "$env:LOCALAPPDATA\Programs\Gearmulator-Elektron"
 $env:GEARMULATOR_MD_FIRMWARE_BIN = "$rom\elektron_sps1-1uw_os1.63.bin"
@@ -181,12 +187,19 @@ try
     foreach($tree in $trees)
     {
         Push-Location $tree.Dir
-        $regex = "^(" + ($tree.Tests -join "|") + ")$"
-        $treeOut = ctest -C Release -R $regex --output-on-failure 2>&1
-        if($LASTEXITCODE -ne 0) { $ctestExit = $LASTEXITCODE }
-        $out += $treeOut
-        $treeOut | Select-String -Pattern "Test +#|tests passed|tests failed|Total Test time" |
-            ForEach-Object { Say $_.Line }
+        # The tests alone come last: LastTest.log, read below, holds the last ctest's output
+        $alone = @($tree.Tests | Where-Object { ($timingTests + $aloneTests) -contains $_ })
+        $together = @($tree.Tests | Where-Object { $alone -notcontains $_ })
+        foreach($run in @(@{ Tests = $together; Jobs = $Jobs }, @{ Tests = $alone; Jobs = 1 }))
+        {
+            Say "$($run.Tests.Count) tests, $($run.Jobs) at a time"
+            $regex = "^(" + ($run.Tests -join "|") + ")$"
+            $runOut = ctest -C Release -R $regex -j $run.Jobs --output-on-failure 2>&1
+            if($LASTEXITCODE -ne 0) { $ctestExit = $LASTEXITCODE }
+            $out += $runOut
+            $runOut | Select-String -Pattern "Test +#|tests passed|tests failed|Total Test time" |
+                ForEach-Object { Say $_.Line }
+        }
         # The worst kit's cost (edDrumsWorstKitCost), which ctest keeps only in its own log when the test passes
         $last = "Testing\Temporary\LastTest.log"
         $costs = "^(worst kit|dearest chain|  (engines|layer|chain|sends|master|total) )"

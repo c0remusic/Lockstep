@@ -6,6 +6,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -68,13 +69,16 @@ namespace elektron::drums
 		bool isBusesLayoutSupported(const BusesLayout& _layout) const override;
 		void processBlock(juce::AudioBuffer<float>& _buffer, juce::MidiBuffer& _midi) override;
 		using AudioProcessor::processBlock;
+		// Silence, and the notes out still held ended: the host's own MIDI does not come out either
+		void processBlockBypassed(juce::AudioBuffer<float>& _buffer, juce::MidiBuffer& _midi) override;
 
 		juce::AudioProcessorEditor* createEditor() override;
 		bool hasEditor() const override { return true; }
 
 		const juce::String getName() const override { return ED_DRUMS_NAME; }
 		bool acceptsMidi() const override { return true; }
-		bool producesMidi() const override { return false; }
+		// The sequencer's notes, while "midi_out" is on (sendMidi); what the host sends in never comes out
+		bool producesMidi() const override { return true; }
 		double getTailLengthSeconds() const override { return 2.0; }
 
 		int getNumPrograms() override { return 1; }
@@ -105,6 +109,9 @@ namespace elektron::drums
 		void setShownTrack(const int _track) { m_shownTrack.store(juce::jlimit(0, Tracks - 1, _track), std::memory_order_release); }
 		// The timer's, which a test calls: the Track shown's values to the relays, silently with _reread
 		void syncRelays(bool _reread);
+		// The Menu's PUSH: each relay moved to its own value in a gesture, in Push's order: Live, its Configure mode
+		// on, adds them to the device's panel as they come (as MoDule's Controller::preparePushRelays). Message thread
+		void fillPushList();
 
 		static juce::File dataFolder();
 		// The data folder before the name Lockstep (ticket 27), beside dataFolder()
@@ -274,6 +281,24 @@ namespace elektron::drums
 		void editSequencer(const std::function<void(Sequencer&)>& _edit);
 		const Sequencer& sequencer() const { return *m_edited; }
 
+		// Message thread. The edits of the patterns, the chain and the sound taken back and made again, the last
+		// UndoSteps of this session (a state loaded forgets them). The sound's: what a Kit holds, moved in a gesture on
+		// the message thread (the editor's, never the host's automation) or loaded there (a Kit, a Track sound, a
+		// sample, slices); a pattern that loads its Kit as it starts forgets those, which belonged to the Kit before.
+		// Edits close together (UndoMs) are one step, as a drag's or LIVE's are; splitUndo starts another at the next
+		// edit, at a press of the mouse. Each returns the pattern it changed, SeqPatterns for the chain alone,
+		// SoundEdit + a Track for its sound, SoundEdit + Tracks for the Kit's or more than one Track's, -1 with nothing
+		// to do
+		static constexpr int UndoSteps = 100;
+		static constexpr size_t UndoSampleBytes = 64 << 20;	// the oldest go once the steps' samples take more
+		static constexpr int SoundEdit = SeqPatterns + 1;
+		static constexpr uint32_t UndoMs = 500;
+		void splitUndo() { m_undoSplit = true; }
+		bool canUndo() const { return !m_undo.empty(); }
+		bool canRedo() const { return !m_redo.empty(); }
+		int undo() { return takeBack(true); }
+		int redo() { return takeBack(false); }
+
 		// LIVE (spec 7), not kept in the state. While it is on and the transport plays, a host's note of a Track becomes a
 		// trig of the pattern playing, at the step nearest with the micro-timing that puts it where it was played
 		// (Sequencer::nearestStep), and a Track's parameter moved becomes a Lock of the step playing: in a gesture on the
@@ -306,12 +331,34 @@ namespace elektron::drums
 		int playingRowStep(const int _track) const { return m_playingRowStep[static_cast<size_t>(_track)].load(std::memory_order_relaxed); }
 		int chainPass() const { return m_chainPass.load(std::memory_order_relaxed); }
 		bool fillPlaying() const { return m_fillPlaying.load(std::memory_order_relaxed); }
-		// One pass of a pattern as a Standard MIDI File (Sequencer::patternMidi), with the sequencer's seed
-		bool exportPatternMidi(int _pattern, const juce::File& _file) const;
-		// The same written for a drag to the host, as _name.mid in the instrument's own temporary folder (MidiDragFolder
-		// under the system's), which a drag hands over and the next one may replace: the file, File() when not written
-		juce::File patternMidiForDrag(int _pattern, const juce::String& _name) const;
-		static constexpr const char* MidiDragFolder = "Lockstep MIDI";
+		// _passes of a pattern as a Standard MIDI File (Sequencer::patternMidi), with the sequencer's seed and the
+		// Tracks' HUMANIZE; _track's Hits alone, or every Track's (-1)
+		bool exportPatternMidi(int _pattern, const juce::File& _file, int _track = -1, int _passes = 1) const;
+		// _passes of the pattern of _track alone as it sounds now, rendered apart by a second instrument: after its
+		// chain, level and pan, without the sends or the master, at the host's rate, 32-bit float. The other Tracks
+		// play unheard, for what they choke, duck and modulate. What rings past the last pass follows, RingOutSeconds
+		// at most
+		static constexpr double RingOutSeconds = 8;
+		bool exportTrackWav(int _pattern, int _track, int _passes, const juce::File& _file);
+		// The same rendered on a thread of its own, one at a time: false where one runs already, or has ended and
+		// waits for takeWav, or it cannot start. wavPercent is how far it is, -1 for none; takeWav gives it once it has
+		// ended, on the message thread
+		struct WavDone
+		{
+			juce::File file;
+			bool written = false;
+		};
+		bool startTrackWav(int _pattern, int _track, int _passes, const juce::File& _file);
+		int wavPercent() const;
+		std::optional<WavDone> takeWav();
+		// Either for a drag to the host: the file, File() when not written, or for the WAV not started (startTrackWav).
+		// The MIDI as _name.mid in the instrument's own temporary folder (DragFolder under the system's), which the
+		// next drag may replace, the host having read its notes; the WAV under a name of its own in the data folder's
+		// ExportsFolder, since a host may play the file where it is, and never written again
+		juce::File patternMidiForDrag(int _pattern, const juce::String& _name, int _track = -1, int _passes = 1) const;
+		juce::File startWavForDrag(int _pattern, int _track, int _passes, const juce::String& _name);
+		static constexpr const char* DragFolder = "Lockstep MIDI";
+		static constexpr const char* ExportsFolder = "Exports";
 
 		// Message thread. The Kits' Bank (edDrumsKits.h): a Kit is every parameter but the Global ones (Tempo,
 		// Oversampling, Pattern) and the Tracks' samples, nothing of the sequencer. Loaded, its values change as a
@@ -414,6 +461,8 @@ namespace elektron::drums
 			}
 			float value() const { return parameter->convertFrom0to1(applied); }
 			int integer() const { return juce::roundToInt(value()); }
+			// Where it stands, whether the engine has taken it or not
+			int current() const { return juce::roundToInt(parameter->convertFrom0to1(parameter->getValue())); }
 		};
 
 		struct TrackParameters
@@ -432,6 +481,7 @@ namespace elektron::drums
 			Watched accent;
 			Watched repeatSync, repeatNote;		// the Sampler's REPEAT GAP in note values
 			std::array<Watched, parameters::LayerValues> layer{};	// the sample layer's
+			Watched humanize, duckSource, duckAmount, duckRelease;	// the Track's, not its sound's (soundSuffix)
 		};
 
 		// A sample on its way to the audio thread (a Track's, or the audition)
@@ -555,6 +605,7 @@ namespace elektron::drums
 		void prepareKits(uint64_t _changed);
 		void takeKitSwitch();
 		void switchKit(const PreparedKit& _kit);
+		void putTrackSound(int _track, const juce::XmlElement& _sound);
 		std::unique_ptr<juce::XmlElement> trackSoundOf(int _track) const;
 		void sync(bool _hostIsTruth, int _samples);
 		void syncSound(bool _hostIsTruth);
@@ -574,6 +625,7 @@ namespace elektron::drums
 		std::array<TrackParameters, Tracks> m_tracks{};
 		juce::AudioParameterFloat* m_tempo = nullptr;
 		juce::AudioParameterBool* m_tempoHost = nullptr;
+		juce::AudioParameterBool* m_midiOut = nullptr;
 		std::atomic<double> m_playedTempo{0};
 		std::array<float*, 2 * Outputs> m_outputs{};
 
@@ -591,7 +643,7 @@ namespace elektron::drums
 		Watched m_delaySync, m_delayNote, m_dp4SampleHold, m_chorusType, m_chorusXOver;
 		std::array<Watched, parameters::ChorusDt2Bytes> m_chorusDt2;
 		std::array<Watched, DenseBytes> m_dense;
-		Watched m_masterModel;
+		Watched m_masterModel, m_masterLimiter;
 		std::array<Watched, 2> m_lfoSync{}, m_lfoNote{};	// the chorus's, the phaser's
 		std::vector<Watched*> m_watched;	// all of them, made due for a new engine
 		// What syncSound reads again at the next block: a bit per Track, then the shared effects', each set as one of
@@ -670,7 +722,69 @@ namespace elektron::drums
 		// the triple buffer's reading one, the message thread fills its spare
 		std::unique_ptr<Sequencer> m_edited;
 		std::unique_ptr<handoff::TripleBuffer<Sequencer>> m_sequencers;
+		// What an edit changed of the sound, as it was: values by parameter index, normalised; samples and their
+		// references by slot; slices and ends by Track; the Kit's Slot
+		struct SoundPart
+		{
+			struct SampleRef
+			{
+				std::shared_ptr<const Sample> sample;
+				juce::String ref;
+				bool operator==(const SampleRef& _o) const
+				{
+					return ref == _o.ref && !sample == !_o.sample && (ref.isNotEmpty() || sample == _o.sample);
+				}
+			};
+			std::map<int, float> values;
+			std::map<int, SampleRef> samples;
+			std::map<int, Slices> slices;
+			std::map<int, bool> ends;
+			std::optional<int> kit;
+			int track = -1;			// whose sound, -1 for the Kit's
+			bool reread = false;	// its values change in bulk, as a Kit's do, the host reading them again
+
+			bool empty() const
+			{
+				return values.empty() && samples.empty() && slices.empty() && ends.empty() && !kit;
+			}
+		};
+		// A step of UNDO: the patterns and the chain as they were, or a part of the sound
+		struct UndoStep
+		{
+			std::optional<Sequencer::Edits> patterns;
+			SoundPart sound;
+		};
+		std::vector<UndoStep> m_undo, m_redo;
+		bool m_undoSplit = true;
+		uint32_t m_undoAt = 0;
+		std::map<int, SoundPart> m_gestureParts;	// the gestures under way, by parameter index
+		bool m_editingSound = false, m_takingBack = false;
+		int takeBack(bool _undo);
+		void keepStep(UndoStep&& _step);
+		// _edit's changes to the sound as a step, _track's or the Kit's (-1); what it returns
+		bool editSound(int _track, const std::function<bool()>& _edit);
+		void soundGesture(int _index, bool _begin);
+		SoundPart wholeSound();
+		// What the sound holds now where _part holds something
+		SoundPart soundWhere(const SoundPart& _part);
+		void applySound(const SoundPart& _part);
+		std::shared_ptr<const Sample> sharedSample(int _slot);
+		int trackOfParameter(int _index) const;
+
+		// The WAV under way, and the last one ended until takeWav
+		struct TrackRender;
+		std::unique_ptr<TrackRender> trackRender(int _pattern, int _track, int _passes, const juce::File& _file);
+		void endWav();
+		std::unique_ptr<TrackRender> m_wav;
+		std::optional<WavDone> m_wavDone;
 		Events m_events;
+
+		// The sequencer's notes on their way out (sendMidi): the sample since prepareToPlay each Track's note ends at,
+		// NoteHeld for a gate's end to come, NoNoteOut for none
+		static constexpr int64_t NoNoteOut = -1, NoteHeld = std::numeric_limits<int64_t>::max();
+		std::array<int64_t, Tracks> m_noteEnds{};
+		juce::MidiBuffer m_notesOut;
+		void sendMidi(int _count);
 		int m_patternAsked = 0;
 
 		// LIVE: the notes the audio thread recorded, for the timer; the Locks the message thread's gestures recorded;
@@ -801,7 +915,7 @@ namespace elektron::drums
 
 		// The Hit preview (previewTrack): made at its first request; what each Track's sound is; the key of the last
 		// request, whether a later one waits for PreviewGap, when the last left; the samples it plays, copied as the
-		// Tracks' change. Last, so that its thread stops before anything it reads goes
+		// Tracks' change (sharedSample). Last, so that its thread stops before anything it reads goes
 		struct PreviewSample
 		{
 			const Sample* from = nullptr;

@@ -3,7 +3,7 @@
 // takes mdFastTrackFx.cpp's operations in their order, so the samples are the same
 #include "mdFastTrackFx.h"
 
-#if defined(_M_X64) || defined(__x86_64__)
+#ifdef __AVX2__	// not in a universal macOS binary, nor off x64
 #include <immintrin.h>
 
 #include "mdFastDsp.h"

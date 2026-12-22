@@ -752,6 +752,21 @@ namespace elektron::drums
 		// ... then whether the host's tempo wins over "tempo" (ticket 01 of .scratch/lockstep-v25): on, as it always
 		// did before, the sequencer's own tempo off
 		m_tempoHost = add(new juce::AudioParameterBool({"tempo_host", 1}, "Tempo Host", true), Section::Global);
+		// ... then the sequencer's notes out to the host, the limiter on Main, and each Track's HUMANIZE and sidechain
+		m_midiOut = add(new juce::AudioParameterBool({"midi_out", 1}, "MIDI Out", false), Section::Global);
+		shared(m_masterLimiter, masterLimiterSpec, 0, Section::Master);
+		for(int t = 0; t < Tracks; ++t)
+		{
+			const auto id = juce::String::formatted("t%02d_", t + 1);
+			const auto name = juce::String::formatted("T%02d ", t + 1);
+			auto& p = m_tracks[static_cast<size_t>(t)];
+			watch(p.humanize, humanizeSpec, id + humanizeSpec.id, name + humanizeSpec.name, 0, Section::Amp, t);
+			watch(p.duckSource, duckSourceSpec, id + duckSourceSpec.id, name + duckSourceSpec.name, 0, Section::Amp, t);
+			watch(p.duckAmount, duckAmountSpec, id + duckAmountSpec.id, name + duckAmountSpec.name, DefaultDuckAmount,
+				Section::Amp, t);
+			watch(p.duckRelease, duckReleaseSpec, id + duckReleaseSpec.id, name + duckReleaseSpec.name,
+				DefaultDuckRelease, Section::Amp, t);
+		}
 
 		m_edited = std::make_unique<Sequencer>();
 		m_sequencers = std::make_unique<handoff::TripleBuffer<Sequencer>>(std::array<std::unique_ptr<Sequencer>, 3>{
@@ -804,6 +819,8 @@ namespace elektron::drums
 		m_import = std::make_unique<LockerImport>(dataFolder());
 		if(!blank)
 			factoryStart(firstOpen, firstSounds);
+		m_undo.clear();
+		m_noteEnds.fill(NoNoteOut);
 		startTimerHz(20);
 	}
 
@@ -1096,13 +1113,308 @@ namespace elektron::drums
 			m_engine->noteOn(_event.track, _event.velocity, _event.accent);
 	}
 
+	namespace
+	{
+		// The first pattern that differs in _b, SeqPatterns where the chain alone does, -1 for neither
+		int changedBetween(const Sequencer::Edits& _a, const Sequencer::Edits& _b)
+		{
+			for(size_t p = 0; p < _a.patterns.size(); ++p)
+				if(_a.patterns[p] != _b.patterns[p] && !_a.patterns[p]->same(*_b.patterns[p]))
+					return static_cast<int>(p);
+			return std::equal(_a.chain.begin(), _a.chain.end(), _b.chain.begin(), _b.chain.end(),
+				[](const ChainEntry& _x, const ChainEntry& _y)
+				{
+					return _x.pattern == _y.pattern && _x.repeats == _y.repeats && _x.fill == _y.fill;
+				}) ? -1 : SeqPatterns;
+		}
+
+		// exportTrackWav's transport: a tempo, playing or not, a position moved by hand
+		struct RenderHead final : juce::AudioPlayHead
+		{
+			juce::Optional<PositionInfo> getPosition() const override
+			{
+				PositionInfo info;
+				info.setBpm(bpm);
+				info.setIsPlaying(playing);
+				info.setPpqPosition(quarters);
+				return info;
+			}
+
+			double bpm = 120, quarters = 0;
+			bool playing = false;
+		};
+
+		// What _part holds that _other holds the same, dropped
+		template<typename T> void dropSame(std::map<int, T>& _part, const std::map<int, T>& _other)
+		{
+			for(auto i = _part.begin(); i != _part.end();)
+			{
+				const auto o = _other.find(i->first);
+				i = o != _other.end() && o->second == i->second ? _part.erase(i) : std::next(i);
+			}
+		}
+	}
+
 	void Processor::editSequencer(const std::function<void(Sequencer&)>& _edit)
 	{
 		jassert(juce::MessageManager::existsAndIsCurrentThread());
+		auto before = m_edited->edits();
 		_edit(*m_edited);
+		if(changedBetween(before, m_edited->edits()) >= 0)
+			keepStep({std::move(before), {}});
 		// A pattern pasted or edited may name a Kit no pattern named: read it ahead, else it would not load
 		prepareKits(0);
 		publishSequencer();
+	}
+
+	// A new step, or part of the last one, which holds what was there before both
+	void Processor::keepStep(UndoStep&& _step)
+	{
+		const uint32_t now = juce::Time::getMillisecondCounter();
+		if(m_undoSplit || m_undo.empty() || now - m_undoAt > UndoMs
+			|| m_undo.back().patterns.has_value() != _step.patterns.has_value())
+			m_undo.push_back(std::move(_step));
+		else if(!_step.patterns)
+		{
+			auto& last = m_undo.back().sound;
+			auto& s = _step.sound;
+			last.values.insert(s.values.begin(), s.values.end());
+			last.samples.insert(s.samples.begin(), s.samples.end());
+			last.slices.insert(s.slices.begin(), s.slices.end());
+			last.ends.insert(s.ends.begin(), s.ends.end());
+			if(!last.kit)
+				last.kit = s.kit;
+			last.reread = last.reread || s.reread;
+			if(last.track != s.track)
+				last.track = -1;
+		}
+		m_redo.clear();
+		m_undoSplit = false;
+		m_undoAt = now;
+
+		size_t bytes = 0;
+		for(const auto& step : m_undo)
+			for(const auto& [slot, held] : step.sound.samples)
+				if(held.sample)
+					bytes += held.sample->pcm.size() * sizeof(held.sample->pcm[0]);
+		while(m_undo.size() > static_cast<size_t>(UndoSteps) || (bytes > UndoSampleBytes && m_undo.size() > 1))
+		{
+			for(const auto& [slot, held] : m_undo.front().sound.samples)
+				if(held.sample)
+					bytes -= held.sample->pcm.size() * sizeof(held.sample->pcm[0]);
+			m_undo.erase(m_undo.begin());
+		}
+	}
+
+	int Processor::takeBack(const bool _undo)
+	{
+		jassert(juce::MessageManager::existsAndIsCurrentThread());
+		takeKitSwitch();
+		auto& from = _undo ? m_undo : m_redo;
+		auto& to = _undo ? m_redo : m_undo;
+		// A drag that came back to where it began took nothing: the step before it
+		while(!from.empty())
+		{
+			auto step = std::move(from.back());
+			from.pop_back();
+			int changed;
+			if(step.patterns)
+			{
+				auto now = m_edited->edits();
+				changed = changedBetween(now, *step.patterns);
+				if(changed < 0)
+					continue;
+				m_edited->setEdits(*step.patterns);
+				prepareKits(0);
+				publishSequencer();
+				to.push_back({std::move(now), {}});
+			}
+			else
+			{
+				const auto& was = step.sound;
+				auto now = soundWhere(was);
+				if(now.values == was.values && now.samples == was.samples && now.slices == was.slices
+					&& now.ends == was.ends && now.kit == was.kit)
+					continue;
+				applySound(step.sound);
+				changed = SoundEdit + (step.sound.track < 0 ? Tracks : step.sound.track);
+				to.push_back({{}, std::move(now)});
+			}
+			m_undoSplit = true;
+			return changed;
+		}
+		return -1;
+	}
+
+	// The Track whose parameter _index is, by its ID's "tNN_", -1 for the shared ones
+	int Processor::trackOfParameter(const int _index) const
+	{
+		const auto* p = dynamic_cast<const juce::RangedAudioParameter*>(getParameters()[_index]);
+		const auto id = p ? p->getParameterID() : juce::String();
+		return id.length() > 4 && id[0] == 't' && id[3] == '_' && id.substring(1, 3).containsOnly("0123456789")
+			? id.substring(1, 3).getIntValue() - 1 : -1;
+	}
+
+	void Processor::soundGesture(const int _index, const bool _begin)
+	{
+		if(m_takingBack || !isKitParameter(_index))
+			return;
+		if(!_begin)
+		{
+			const auto found = m_gestureParts.find(_index);
+			if(found == m_gestureParts.end())
+				return;
+			auto part = std::move(found->second);
+			m_gestureParts.erase(found);
+			if(getParameters()[_index]->getValue() != part.values[_index])
+				keepStep({{}, std::move(part)});
+			return;
+		}
+		auto& part = m_gestureParts[_index];
+		part = {};
+		part.track = trackOfParameter(_index);
+		part.values[_index] = getParameters()[_index]->getValue();
+		// A machine brings its defaults and its family's chain at the next block (syncSound): they go with it
+		if(part.track < 0 || m_tracks[static_cast<size_t>(part.track)].machine->getParameterIndex() != _index)
+			return;
+		part.reread = true;
+		const auto& t = m_tracks[static_cast<size_t>(part.track)];
+		for(const juce::RangedAudioParameter* p : t.values)
+			part.values[p->getParameterIndex()] = p->getValue();
+		for(const auto& c : t.chain)
+			part.values[c.parameter->getParameterIndex()] = c.parameter->getValue();
+	}
+
+	Processor::SoundPart Processor::wholeSound()
+	{
+		SoundPart s;
+		const auto& all = getParameters();
+		for(int i = 0; i < all.size(); ++i)
+			if(isKitParameter(i))
+				s.values[i] = all[i]->getValue();
+		for(int slot = 0; slot < SampleSlots; ++slot)
+			s.samples[slot] = {sharedSample(slot), m_played.refs[static_cast<size_t>(slot)]};
+		for(int t = 0; t < Tracks; ++t)
+		{
+			s.slices[t] = m_played.slices[static_cast<size_t>(t)];
+			s.ends[t] = m_played.rytmEnds[static_cast<size_t>(t)];
+		}
+		s.kit = m_kitSlot;
+		return s;
+	}
+
+	Processor::SoundPart Processor::soundWhere(const SoundPart& _part)
+	{
+		SoundPart s;
+		for(const auto& [i, value] : _part.values)
+			s.values[i] = getParameters()[i]->getValue();
+		for(const auto& [slot, held] : _part.samples)
+			s.samples[slot] = {sharedSample(slot), m_played.refs[static_cast<size_t>(slot)]};
+		for(const auto& [t, slices] : _part.slices)
+			s.slices[t] = m_played.slices[static_cast<size_t>(t)];
+		for(const auto& [t, end] : _part.ends)
+			s.ends[t] = m_played.rytmEnds[static_cast<size_t>(t)];
+		if(_part.kit)
+			s.kit = m_kitSlot;
+		s.track = _part.track;
+		s.reread = _part.reread;
+		return s;
+	}
+
+	bool Processor::editSound(const int _track, const std::function<bool()>& _edit)
+	{
+		jassert(juce::MessageManager::existsAndIsCurrentThread());
+		// One edit within another (a Library sample's, which loads its file) is the outer one's
+		if(m_editingSound)
+			return _edit();
+		const juce::ScopedValueSetter<bool> editing(m_editingSound, true);
+		takeKitSwitch();
+		auto before = wholeSound();
+		const bool done = _edit();
+		const auto after = wholeSound();
+		dropSame(before.values, after.values);
+		dropSame(before.samples, after.samples);
+		dropSame(before.slices, after.slices);
+		dropSame(before.ends, after.ends);
+		if(before.kit == after.kit)
+			before.kit.reset();
+		before.track = _track;
+		before.reread = !before.values.empty();
+		if(!before.empty())
+			keepStep({{}, std::move(before)});
+		return done;
+	}
+
+	void Processor::applySound(const SoundPart& _part)
+	{
+		const auto& all = getParameters();
+		if(_part.reread)
+		{
+			// As a Kit loads: no block meanwhile, the host reads the parameters again, none told as an edit
+			suspendProcessing(true);
+			m_locks.forgetAll();
+			for(int t = 0; t < Tracks; ++t)
+				markDue(t);
+			// Those that differ: a float parameter given its own value back may come out a rounding away
+			for(const auto& [i, value] : _part.values)
+				if(all[i]->getValue() != value)
+					all[i]->setValue(value);
+		}
+		else
+		{
+			// As the knob turned back, which is neither a step to undo nor a Lock of LIVE's
+			const juce::ScopedValueSetter<bool> taking(m_takingBack, true);
+			for(const auto& [i, value] : _part.values)
+			{
+				all[i]->beginChangeGesture();
+				all[i]->setValueNotifyingHost(value);
+				all[i]->endChangeGesture();
+			}
+		}
+		for(const auto& [slot, held] : _part.samples)
+		{
+			const auto s = static_cast<size_t>(slot);
+			m_played.samples[s] = held.sample ? std::make_unique<Sample>(*held.sample) : nullptr;
+			m_played.refs[s] = held.ref;
+			m_previewSamples[s] = {m_played.samples[s].get(), held.ref, held.sample};
+			publishSample(slot);
+		}
+		for(const auto& [t, slices] : _part.slices)
+		{
+			m_played.slices[static_cast<size_t>(t)] = slices;
+			publishSlices(t);
+		}
+		for(const auto& [t, end] : _part.ends)
+		{
+			m_played.rytmEnds[static_cast<size_t>(t)] = end;
+			m_rytmEnds[static_cast<size_t>(t)].store(end, std::memory_order_relaxed);
+		}
+		if(_part.reread)
+		{
+			m_stateSerial.fetch_add(1, std::memory_order_acq_rel);
+			suspendProcessing(false);
+			tellHostAll();
+		}
+		if(_part.kit)
+		{
+			m_kitSlot = *_part.kit;
+			const auto kit = m_kitSlot < 0 ? nullptr : readKit(m_kitSlot);
+			rememberKit(kit.get());
+		}
+		// The set's state keeps them: the host saves it again
+		if(!_part.samples.empty() || !_part.slices.empty() || !_part.ends.empty())
+			updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+	}
+
+	// The slot's sample to share with another thread or a step of UNDO, copied where it is not the last one copied
+	std::shared_ptr<const Sample> Processor::sharedSample(const int _slot)
+	{
+		const auto s = static_cast<size_t>(_slot);
+		auto& copy = m_previewSamples[s];
+		const auto* from = m_played.samples[s].get();
+		if(from != copy.from || m_played.refs[s] != copy.ref)
+			copy = {from, m_played.refs[s], from ? std::make_shared<const Sample>(*from) : nullptr};
+		return copy.copy;
 	}
 
 	// The triple buffer's writer: the spare takes the edits, then is published
@@ -1113,19 +1425,208 @@ namespace elektron::drums
 		m_lockSamplesDue = true;
 	}
 
-	bool Processor::exportPatternMidi(const int _pattern, const juce::File& _file) const
+	bool Processor::exportPatternMidi(const int _pattern, const juce::File& _file, const int _track,
+		const int _passes) const
 	{
-		const auto bytes = Sequencer::patternMidi(m_edited->pattern(_pattern), m_edited->seed());
+		Sequencer::MidiExport what;
+		what.track = _track;
+		what.passes = _passes;
+		for(size_t t = 0; t < m_tracks.size(); ++t)
+			what.humanize[t] = m_tracks[t].humanize.current();
+		const auto bytes = Sequencer::patternMidi(m_edited->pattern(_pattern), m_edited->seed(), what);
 		return _file.replaceWithData(bytes.data(), bytes.size());
 	}
 
-	juce::File Processor::patternMidiForDrag(const int _pattern, const juce::String& _name) const
+	juce::File Processor::patternMidiForDrag(const int _pattern, const juce::String& _name, const int _track,
+		const int _passes) const
 	{
-		const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(MidiDragFolder);
+		const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(DragFolder);
+		const auto file = folder.getChildFile(juce::File::createLegalFileName(_name + ".mid"));
+		return folder.createDirectory() && exportPatternMidi(_pattern, file, _track, _passes) ? file : juce::File();
+	}
+
+	// exportTrackWav's second instrument and its file: made and let go on the message thread, run on its own thread or
+	// on the caller's. Let go before its end, it leaves no file
+	struct Processor::TrackRender final : juce::Thread
+	{
+		TrackRender() : Thread("Lockstep export") {}
+		~TrackRender() override
+		{
+			stopThread(-1);
+			other.setPlayHead(nullptr);
+			writer.reset();
+			if(!written)
+				file.deleteFile();
+		}
+
+		void run() override;
+
+		static constexpr int Block = 512;
+		RenderHead head;
+		Processor other;
+		juce::File file;
+		std::unique_ptr<juce::AudioFormatWriter> writer;
+		double rate = SampleRate;
+		int64_t passes = 0;		// the passes' length in samples
+		bool written = false;	// read once the thread has ended
+		std::atomic<int> percent{0};
+	};
+
+	juce::File Processor::startWavForDrag(const int _pattern, const int _track, const int _passes,
+		const juce::String& _name)
+	{
+		const auto folder = dataFolder().getChildFile(ExportsFolder);
 		if(!folder.createDirectory())
 			return {};
-		const auto file = folder.getChildFile(juce::File::createLegalFileName(_name + ".mid"));
-		return exportPatternMidi(_pattern, file) ? file : juce::File();
+		const auto file = folder.getNonexistentChildFile(juce::File::createLegalFileName(_name), ".wav");
+		return startTrackWav(_pattern, _track, _passes, file) ? file : juce::File();
+	}
+
+	bool Processor::startTrackWav(const int _pattern, const int _track, const int _passes, const juce::File& _file)
+	{
+		endWav();
+		if(m_wav || m_wavDone)
+			return false;
+		m_wav = trackRender(_pattern, _track, _passes, _file);
+		if(m_wav && !m_wav->startThread(juce::Thread::Priority::low))
+			m_wav.reset();
+		return m_wav != nullptr;
+	}
+
+	int Processor::wavPercent() const
+	{
+		return m_wav ? m_wav->percent.load(std::memory_order_relaxed) : m_wavDone ? 100 : -1;
+	}
+
+	// The render let go once its thread has ended
+	void Processor::endWav()
+	{
+		if(!m_wav || m_wav->isThreadRunning())
+			return;
+		m_wavDone = WavDone{m_wav->file, m_wav->written};
+		m_wav.reset();
+	}
+
+	std::optional<Processor::WavDone> Processor::takeWav()
+	{
+		endWav();
+		return std::exchange(m_wavDone, std::nullopt);
+	}
+
+	bool Processor::exportTrackWav(const int _pattern, const int _track, const int _passes, const juce::File& _file)
+	{
+		const auto render = trackRender(_pattern, _track, _passes, _file);
+		if(!render)
+			return false;
+		render->run();
+		return render->written;
+	}
+
+	std::unique_ptr<Processor::TrackRender> Processor::trackRender(const int _pattern, const int _track,
+		const int _passes, const juce::File& _file)
+	{
+		jassert(juce::MessageManager::existsAndIsCurrentThread());
+		juce::MemoryBlock state;
+		getStateInformation(state);
+		auto made = std::make_unique<TrackRender>();
+		auto& other = made->other;
+		auto layout = other.getBusesLayout();
+		layout.outputBuses.set(1, juce::AudioChannelSet::stereo());
+		if(!other.setBusesLayout(layout))
+			return nullptr;
+		other.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+
+		// The Track alone on Out 01, all else on Main, which is left; the pattern asked for with the sound as it is now,
+		// not its Kit's, from its start and out of the chain
+		const auto put = [](juce::RangedAudioParameter& _p, const int _value)
+		{
+			_p.setValue(_p.convertTo0to1(static_cast<float>(_value)));
+		};
+		for(int t = 0; t < Tracks; ++t)
+			put(*other.m_tracks[static_cast<size_t>(t)].output, t == _track ? 1 : 0);
+		for(auto& output : other.m_sendOutputs)
+			put(*output.parameter, 0);
+		put(*other.m_midiOut, 0);
+		put(*other.m_pattern, _pattern + 1);
+		put(*other.m_tempoHost, 1);
+		other.editSequencer([&](Sequencer& _s)
+		{
+			_s.editPattern(_pattern).kit = -1;
+			_s.setFill(false);
+			_s.setMute(_track, false);
+			for(int t = 0; t < Tracks; ++t)
+				_s.setSolo(t, false);
+		});
+		other.m_chainAsked = false;
+		other.takeLockSamples();
+
+		made->head.bpm = playedTempo() > 0 ? playedTempo() : static_cast<double>(m_tempo->get());
+		made->rate = m_rate;
+		const double quarters = m_edited->pattern(_pattern).length() / 4.0 * _passes;
+		made->passes = std::llround(quarters * (60 * m_rate / made->head.bpm));
+		other.setPlayHead(&made->head);
+		other.prepareToPlay(m_rate, TrackRender::Block);
+		// A file left in place would be written on from its end
+		if(!_file.deleteFile())
+			return nullptr;
+		made->file = _file;
+		auto stream = std::make_unique<juce::FileOutputStream>(_file);
+		if(stream->openedOk())
+			made->writer.reset(juce::WavAudioFormat().createWriterFor(stream.get(), m_rate, 2, 32, {}, 0));
+		if(!made->writer)
+			return nullptr;
+		stream.release();
+		return made;
+	}
+
+	void Processor::TrackRender::run()
+	{
+		juce::AudioBuffer<float> buffer(4, Block);
+		juce::MidiBuffer midi;
+		const auto render = [&](const int _count)
+		{
+			buffer.setSize(4, _count, false, false, true);
+			midi.clear();
+			other.processBlock(buffer, midi);
+		};
+		// Stopped first: the pattern asked for is the one that starts
+		render(Block);
+
+		const double samplesPerQuarter = 60 * rate / head.bpm;
+		int64_t skip = other.getLatencySamples(), quiet = 0;
+		// The passes whole in the file, whose start is the latency later
+		const int64_t least = passes + skip, most = least + static_cast<int64_t>(RingOutSeconds * rate);
+		bool ok = true;
+		// Past the passes, a second of silence ends the file, at the last sound: a shorter one is written once a sound
+		// follows it
+		juce::AudioBuffer<float> silence(2, Block);
+		silence.clear();
+		for(int64_t at = 0; at < most && ok && quiet < static_cast<int64_t>(rate);)
+		{
+			if(threadShouldExit())
+				return;
+			percent.store(static_cast<int>(std::min<int64_t>(99, at * 100 / least)), std::memory_order_relaxed);
+			head.playing = at < passes;
+			head.quarters = static_cast<double>(at) / samplesPerQuarter;
+			const int64_t until = at < passes ? passes : at < least ? least : most;
+			const int count = static_cast<int>(std::min<int64_t>(Block, until - at));
+			render(count);
+			const int from = static_cast<int>(std::min<int64_t>(skip, count));
+			skip -= from;
+			const float* const channels[]{buffer.getReadPointer(2) + from, buffer.getReadPointer(3) + from};
+			const bool silent = std::max(buffer.getMagnitude(2, 0, count), buffer.getMagnitude(3, 0, count)) < 1e-5f;
+			at += count;
+			if(silent && at > least)
+			{
+				quiet += count;
+				continue;
+			}
+			for(; quiet > 0 && ok; quiet -= std::min<int64_t>(quiet, Block))
+				ok = writer->writeFromFloatArrays(silence.getArrayOfReadPointers(), 2,
+					static_cast<int>(std::min<int64_t>(quiet, Block)));
+			ok = ok && writer->writeFromFloatArrays(channels, 2, count - from);
+		}
+		written = ok && writer->flush();
 	}
 
 	// LIVE's Locks: the gestures counted on the message thread, the host's own automation having none
@@ -1134,7 +1635,10 @@ namespace elektron::drums
 		if(!juce::MessageManager::existsAndIsCurrentThread() || _index < 0 || _index >= static_cast<int>(m_gestures.size()))
 			return;
 		auto& n = m_gestures[static_cast<size_t>(_index)];
+		const int before = n;
 		n = _begin ? n + 1 : std::max(0, n - 1);
+		if(!before != !n)
+			soundGesture(_index, _begin);
 	}
 
 	void Processor::liveParameter(const int _index, const float _value)
@@ -1147,7 +1651,7 @@ namespace elektron::drums
 			liveHostChange(_index, _value);
 			return;
 		}
-		if(!m_gestures[static_cast<size_t>(_index)])
+		if(m_takingBack || !m_gestures[static_cast<size_t>(_index)])
 			return;
 		const auto& target = m_locks.target(_index);
 		const int step = target.track < 0 ? -1 : playingStep(target.track);
@@ -1296,10 +1800,14 @@ namespace elektron::drums
 			_error = juce::String::fromUTF8(error->c_str());
 			return false;
 		}
-		m_played.samples[static_cast<size_t>(_track)] = std::make_unique<Sample>(std::move(std::get<Sample>(result)));
-		m_played.refs[static_cast<size_t>(_track)] = SampleLibrary::fingerprintOf(_file);
-		publishSample(_track);
-		return true;
+		return editSound(trackOfSlot(_track), [&]
+		{
+			const auto s = static_cast<size_t>(_track);
+			m_played.samples[s] = std::make_unique<Sample>(std::move(std::get<Sample>(result)));
+			m_played.refs[s] = SampleLibrary::fingerprintOf(_file);
+			publishSample(_track);
+			return true;
+		});
 	}
 
 	namespace
@@ -1356,24 +1864,27 @@ namespace elektron::drums
 				_error = "FACTORY BANK NOT IN THE LOCKER";
 				return false;
 			}
-			m_played.samples[static_cast<size_t>(_track)] = std::make_unique<Sample>(std::move(*sample));
-			m_played.refs[static_cast<size_t>(_track)] = factoryRef(slot);
-			publishSample(_track);
-			return true;
+			return editSound(trackOfSlot(_track), [&]
+			{
+				m_played.samples[static_cast<size_t>(_track)] = std::make_unique<Sample>(std::move(*sample));
+				m_played.refs[static_cast<size_t>(_track)] = factoryRef(slot);
+				publishSample(_track);
+				return true;
+			});
 		}
 		if(const auto* entry = m_sampleLibrary->find(_fingerprint))
 			return loadSample(_track, entry->file, _error);
 		// IN THIS SET: another Track's copy
 		if(const int from = slotHolding(_fingerprint); from >= 0)
 		{
-			if(from != _track)
+			return from == _track || editSound(trackOfSlot(_track), [&]
 			{
 				m_played.samples[static_cast<size_t>(_track)] =
 					std::make_unique<Sample>(*m_played.samples[static_cast<size_t>(from)]);
 				m_played.refs[static_cast<size_t>(_track)] = _fingerprint;
 				publishSample(_track);
-			}
-			return true;
+				return true;
+			});
 		}
 		_error = "No sample of the Locker has fingerprint " + _fingerprint;
 		return false;
@@ -1713,9 +2224,13 @@ namespace elektron::drums
 
 	void Processor::clearSample(const int _track)
 	{
-		m_played.samples[static_cast<size_t>(_track)].reset();
-		m_played.refs[static_cast<size_t>(_track)].clear();
-		publishSample(_track);
+		editSound(trackOfSlot(_track), [&]
+		{
+			m_played.samples[static_cast<size_t>(_track)].reset();
+			m_played.refs[static_cast<size_t>(_track)].clear();
+			publishSample(_track);
+			return true;
+		});
 	}
 
 	void Processor::setSlices(const int _track, const Slices& _slices)
@@ -1732,8 +2247,12 @@ namespace elektron::drums
 		auto& held = m_played.slices[static_cast<size_t>(juce::jlimit(0, Tracks - 1, _track))];
 		if(held == s)
 			return;
-		held = s;
-		publishSlices(_track);
+		editSound(_track, [&]
+		{
+			held = s;
+			publishSlices(_track);
+			return true;
+		});
 		// The set's state keeps them: the host saves it again
 		updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 	}
@@ -1741,8 +2260,12 @@ namespace elektron::drums
 	void Processor::setRytmEnd(const int _track, const bool _on)
 	{
 		const auto t = static_cast<size_t>(juce::jlimit(0, Tracks - 1, _track));
-		m_played.rytmEnds[t] = _on;
-		if(m_rytmEnds[t].exchange(_on, std::memory_order_relaxed) == _on)
+		const bool changed = editSound(static_cast<int>(t), [&]
+		{
+			m_played.rytmEnds[t] = _on;
+			return m_rytmEnds[t].exchange(_on, std::memory_order_relaxed) != _on;
+		});
+		if(!changed)
 			return;
 		updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 	}
@@ -2042,6 +2565,7 @@ namespace elektron::drums
 		if(m_reread.exchange(false))
 			tellHostAll();
 		syncRelays(false);
+		endWav();
 		pruneSamples();
 		takeLive();
 		serviceCompanion();
@@ -2080,7 +2604,8 @@ namespace elektron::drums
 		{
 			auto& relay = m_relays[r];
 			const float v = relay.parameter->getValue();
-			if(r == parameters::TrackRelay || v == relay.taken.load(std::memory_order_relaxed))
+			// fillPushList gives a value back through the relay's range, which may not give back the bit
+			if(r == parameters::TrackRelay || std::abs(v - relay.taken.load(std::memory_order_relaxed)) <= 1e-6f)
 				continue;
 			relay.taken.store(v, std::memory_order_relaxed);
 			// A step held on the companion (ticket 24): a Lock of the steps held, for the timer, and the Kit untouched;
@@ -2159,6 +2684,17 @@ namespace elektron::drums
 		}
 	}
 
+	void Processor::fillPushList()
+	{
+		for(const auto& relay : m_relays)
+		{
+			auto& p = static_cast<juce::AudioProcessorParameter&>(*relay.parameter);
+			p.beginChangeGesture();
+			p.setValueNotifyingHost(p.getValue());
+			p.endChangeGesture();
+		}
+	}
+
 	bool Processor::isBusesLayoutSupported(const BusesLayout& _layout) const
 	{
 		if(!_layout.inputBuses.isEmpty() || _layout.outputBuses.size() != Outputs)
@@ -2187,6 +2723,8 @@ namespace elektron::drums
 		// ... no Lock, and the Tracks' samples, which a mail still on its way gives it again
 		m_locks.forgetAll();
 		m_now = 0;
+		m_noteEnds.fill(NoNoteOut);
+		m_notesOut.ensureSize(4096);
 		if(m_engine)
 		{
 			for(int t = 0; t < SampleSlots; ++t)
@@ -2259,6 +2797,7 @@ namespace elektron::drums
 			// Where the Track sounds and what it cuts: the Track's, not its sound's (soundSuffix)
 			e.setOutput(t, p.output->get());
 			e.setChokes(t, static_cast<uint32_t>(p.chokes->get()));
+			e.setDuck(t, p.duckSource.current() - 1, p.duckAmount.current(), p.duckRelease.current());
 		}
 		if(dirty & SharedDirty)
 			syncShared();
@@ -2368,8 +2907,60 @@ namespace elektron::drums
 			e.master().setAnalog(m_masterModel.integer() != 0);
 		if(m_masterOn.changed())
 			e.setMasterOn(m_masterOn.integer() != 0);
+		if(m_masterLimiter.changed())
+			e.setLimiter(m_masterLimiter.integer() != 0);
 		if(m_oversampling.changed())
 			e.setOversampling(1 << m_oversampling.integer());
+	}
+
+	void Processor::processBlockBypassed(juce::AudioBuffer<float>& _buffer, juce::MidiBuffer& _midi)
+	{
+		_buffer.clear();
+		_midi.clear();
+		for(int t = 0; t < Tracks; ++t)
+			if(m_noteEnds[static_cast<size_t>(t)] != NoNoteOut)
+			{
+				_midi.addEvent(juce::MidiMessage::noteOff(1, FirstNote + t), 0);
+				m_noteEnds[static_cast<size_t>(t)] = NoNoteOut;
+			}
+	}
+
+	// The block's Hits of the sequencer as notes 36-51 on channel 1, each where the Hit's step falls, ending at its
+	// gate, or for a step without one a 16th later, at the Track's next Hit before that, and all where the transport
+	// stops
+	void Processor::sendMidi(const int _count)
+	{
+		m_notesOut.clear();
+		const bool on = m_midiOut->get();
+		const auto end = [&](const int _track, const int64_t _at)
+		{
+			m_notesOut.addEvent(juce::MidiMessage::noteOff(1, FirstNote + _track), static_cast<int>(_at - m_now));
+			m_noteEnds[static_cast<size_t>(_track)] = NoNoteOut;
+		};
+		for(int t = 0; t < Tracks; ++t)
+			if(m_noteEnds[static_cast<size_t>(t)] != NoNoteOut && (!on || !m_blockPlaying))
+				end(t, m_now);
+		if(!on)
+			return;
+		const auto sixteenth = static_cast<int64_t>(15 * m_rate / m_blockBpm);
+		for(int i = 0; i < m_events.count; ++i)
+		{
+			const auto& e = m_events.events[i];
+			if(!e.trig && !e.off)
+				continue;
+			const int64_t at = m_now + e.offset;
+			auto& ends = m_noteEnds[e.track];
+			if(ends != NoNoteOut)
+				end(e.track, std::min(at, ends));
+			if(e.off)
+				continue;
+			m_notesOut.addEvent(juce::MidiMessage::noteOn(1, FirstNote + e.track, static_cast<juce::uint8>(e.velocity)),
+				static_cast<int>(e.offset));
+			ends = e.gated ? NoteHeld : at + sixteenth;
+		}
+		for(int t = 0; t < Tracks; ++t)
+			if(const int64_t at = m_noteEnds[static_cast<size_t>(t)]; at != NoNoteOut && at < m_now + _count)
+				end(t, at);
 	}
 
 	void Processor::processBlock(juce::AudioBuffer<float>& _buffer, juce::MidiBuffer& _midi)
@@ -2380,6 +2971,7 @@ namespace elektron::drums
 		if(!m_engine)
 		{
 			_buffer.clear();
+			_midi.clear();
 			m_preparedRetired.blockDone();
 			return;
 		}
@@ -2437,6 +3029,8 @@ namespace elektron::drums
 		transport.bpm = m_blockBpm;
 		transport.sampleRate = m_rate;
 		transport.length = count;
+		for(int t = 0; t < Tracks; ++t)
+			sequencer.setHumanize(t, m_tracks[static_cast<size_t>(t)].humanize.current());
 		sequencer.process(transport, m_events);
 		// Another pattern that began in the block (one asked for while stopped included) loads its Kit there, read ahead
 		// (prepareKits)
@@ -2547,6 +3141,10 @@ namespace elektron::drums
 		eventsUpTo(count);
 		kitUpTo(count);
 		upTo(count, done);
+		// The host's MIDI has been read: what goes back to it is the sequencer's
+		sendMidi(count);
+		_midi.clear();
+		_midi.addEvents(m_notesOut, 0, count, 0);
 		m_now += count;
 
 		// The audition on Main, its values as they are, at its rate by a line between two
@@ -3079,6 +3677,9 @@ namespace elektron::drums
 				if(const auto f = SampleLibrary::fingerprintValue(sample->getStringAttribute("fingerprint")))
 					m_lockNames[f] = sample->getStringAttribute("name");
 		publishSequencer();
+		m_undo.clear();
+		m_redo.clear();
+		m_gestureParts.clear();
 
 		m_stateSerial.fetch_add(1, std::memory_order_acq_rel);
 		suspendProcessing(false);
@@ -3274,6 +3875,11 @@ namespace elektron::drums
 			publishSlices(t);
 		m_kitSlot = kit->slot;
 		rememberKit(kit->xml.get());
+		// What was edited of the Kit before is not this one's to take back
+		for(auto* steps : {&m_undo, &m_redo})
+			steps->erase(std::remove_if(steps->begin(), steps->end(), [](const UndoStep& _s) { return !_s.patterns; }),
+				steps->end());
+		m_gestureParts.clear();
 	}
 
 	// Audio thread: the Kit's values where they differ, its samples where they do, as a state loads but within the
@@ -3461,10 +4067,11 @@ namespace elektron::drums
 
 	namespace
 	{
-		// A Track's parameters that are its sound: not its Output nor its Chokes, the Kit's routing
+		// A Track's parameters that are its sound: not its Output, its Chokes nor its sidechain, the Kit's routing, nor
+		// its HUMANIZE, how it is played
 		bool soundSuffix(const juce::String& _suffix)
 		{
-			return _suffix != "output" && _suffix != "chokes";
+			return _suffix != "output" && _suffix != "chokes" && _suffix != "humanize" && !_suffix.startsWith("duck_");
 		}
 	}
 
@@ -3534,8 +4141,17 @@ namespace elektron::drums
 		const auto sound = m_trackSounds->read(_file);
 		if(!sound || _track < 0 || _track >= Tracks)
 			return false;
+		return editSound(_track, [&]
+		{
+			putTrackSound(_track, *sound);
+			return true;
+		});
+	}
+
+	void Processor::putTrackSound(const int _track, const juce::XmlElement& _sound)
+	{
 		// The sound as this Track's Kit would hold it, then read as a Kit is
-		const auto kit = soundAsKit(*sound, _track);
+		const auto kit = soundAsKit(_sound, _track);
 		const auto values = kitValuesOf(*kit);
 
 		// As a Kit loads: no block meanwhile, the host reads the parameters again, none told as an edit
@@ -3565,7 +4181,6 @@ namespace elektron::drums
 		m_stateSerial.fetch_add(1, std::memory_order_acq_rel);
 		suspendProcessing(false);
 		tellHostAll();
-		return true;
 	}
 
 	bool Processor::auditionTrackSound(const juce::File& _file)
@@ -3638,17 +4253,7 @@ namespace elektron::drums
 			mixIn(bitsOf(p->getValue()));
 		const int slots[]{_track, layerSlot(_track)};
 		for(const int s : slots)
-		{
-			auto& copy = m_previewSamples[static_cast<size_t>(s)];
-			const auto* from = m_played.samples[static_cast<size_t>(s)].get();
-			if(from != copy.from || m_played.refs[static_cast<size_t>(s)] != copy.ref)
-			{
-				copy.from = from;
-				copy.ref = m_played.refs[static_cast<size_t>(s)];
-				copy.copy = from ? std::make_shared<const Sample>(*from) : nullptr;
-			}
-			mixIn(reinterpret_cast<uintptr_t>(copy.copy.get()));
-		}
+			mixIn(reinterpret_cast<uintptr_t>(sharedSample(s).get()));
 		const float tempo = m_tempo->get();
 		mixIn(bitsOf(tempo));
 		// ... and its slices
@@ -3807,14 +4412,17 @@ namespace elektron::drums
 		if(!kit)
 			return false;
 		// As a state loads: no block meanwhile, the host reads the parameters again, none told as an edit
-		suspendProcessing(true);
-		readSound(*kit, false);
-		m_stateSerial.fetch_add(1, std::memory_order_acq_rel);
-		suspendProcessing(false);
-		tellHostAll();
-		m_kitSlot = _slot;
-		rememberKit(kit.get());
-		return true;
+		return editSound(-1, [&]
+		{
+			suspendProcessing(true);
+			readSound(*kit, false);
+			m_stateSerial.fetch_add(1, std::memory_order_acq_rel);
+			suspendProcessing(false);
+			tellHostAll();
+			m_kitSlot = _slot;
+			rememberKit(kit.get());
+			return true;
+		});
 	}
 
 	bool Processor::saveKit(const int _slot)

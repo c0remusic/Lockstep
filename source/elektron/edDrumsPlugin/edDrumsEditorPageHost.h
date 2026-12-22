@@ -104,9 +104,15 @@ namespace elektron::drums
 		virtual int lockSection(int _parameter) const = 0;
 		// Track _track shown on the Track page
 		virtual void openTrack(int _track) = 0;
-		virtual void exportPatternMidi(int _pattern) = 0;
-		// Drags _file out of the window, to the host or the desktop
-		virtual void dragFileOut(const juce::File& _file) = 0;
+		// The pattern playing as a file, _track's alone or -1 for all of them, over midiPasses() passes: its MIDI, or
+		// _track's sound as a WAV. Saved where the user chooses, or a hit whose drag takes the file out of the window,
+		// to the host or the desktop
+		enum class Export { Midi, Wav };
+		virtual void exportFile(Export _what, int _track) = 0;
+		virtual void addFileHit(ui::Hit _hit, Export _what, int _track) = 0;
+		// 1, 2, 4 or 8; the next of them, back to 1
+		virtual int midiPasses() const = 0;
+		virtual void stepMidiPasses() = 0;
 
 		// The Track shown, and a Track's parameter by its ID's suffix (_track -1: the Track shown); a parameter set as
 		// one host gesture; what _track's machine is called
@@ -156,9 +162,9 @@ namespace elektron::drums
 		// as the page writes it, the entries under it from where the list was opened, the black over _area whole
 		virtual void selectInPlace(const juce::String& _title, float _x, float _baseline, int _px,
 			juce::Rectangle<float> _area) = 0;
-		// The name field opened over _mm on _text, _done given the text kept; whether it shows
+		// The name field opened over _mm on _text at _px, _done given the text kept; whether it shows
 		virtual void rename(juce::Rectangle<float> _mm, const juce::String& _text,
-			std::function<void(const juce::String&)> _done) = 0;
+			std::function<void(const juce::String&)> _done, int _px = 40) = 0;
 		virtual bool renaming() const = 0;
 		// The Track shown's sound saved in the Library (its name asked); a sound of the Library loaded on _track
 		virtual void saveTrackSound() = 0;

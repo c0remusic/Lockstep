@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
-#include <emmintrin.h>
+#include "elektronSimd.h"
 #ifdef _MSC_VER
 #include <intrin.h>
 #endif

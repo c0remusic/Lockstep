@@ -1,0 +1,142 @@
+name: Lockstep macOS universal build
+
+# Lockstep for macOS, Apple Silicon and Intel in one binary, as VST3 and AU: an installer package and a zip, both signed
+# ad hoc and not notarized. The runner has none of the user's data (flash image, vectors), so it runs the tests that
+# need none, on both architectures, then auval, and draws the editor's pages. Run it by hand.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TESTS: >-
+    edDrumsLayerTest edDrumsAnalogDriveTest edDrumsSampleLockTest edDrumsHandoffTest edDrumsHitPreviewTest
+    edDrumsAnalogTest edDrumsAmpTest edDrumsVintageTest edDrumsSequencerTest edDrumsSophieTest stFastResampleTest
+    stFastLanesTest edDrumsNoFlashTest edDrumsSampleLibraryTest edDrumsLocksTest edDrumsPushLinkTest
+    edDrumsPushCompanionTest edDrumsEditorTest
+
+jobs:
+  build:
+    name: Lockstep macOS universal VST3 and AU
+    runs-on: macos-15
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          -DGEARMULATOR_JUCE_PRODUCTS_ROOT="${{ github.workspace }}/build/products"
+          -DBUILD_TESTING=ON
+          -Dgearmulator_BUILD_JUCEPLUGIN_CLAP=OFF
+          -Dgearmulator_BUILD_JUCEPLUGIN_VST2=OFF
+          -Dgearmulator_BUILD_FX_PLUGIN=OFF
+
+      # -k: every file's errors in one run
+      - name: Build
+        env:
+          # JUCE runs the VST3 while it writes its metadata: keep it out of the runner's real folders
+          GEARMULATOR_DATA_ROOT: ${{ runner.temp }}/lockstep-data
+        run: cmake --build build --parallel 4 --target edDrumsPlugin_VST3 edDrumsPlugin_AU edDrumsScreenshots $TESTS -- -k
+
+      - name: Sign ad hoc and check both architectures
+        run: |
+          set -euo pipefail
+          products="build/products/Release"
+          for bundle in "${products}/VST3/Lockstep.vst3" "${products}/AU/Lockstep.component"; do
+            codesign --force --deep --sign - "${bundle}"
+            codesign --verify --deep --strict "${bundle}"
+            archs="$(lipo -archs "${bundle}/Contents/MacOS/Lockstep")"
+            echo "${bundle}: ${archs}"
+            [[ " ${archs} " == *" arm64 "* && " ${archs} " == *" x86_64 "* ]]
+          done
+
+      - name: Test on Apple Silicon
+        run: ctest --test-dir build -R "^($(echo $TESTS | tr ' ' '|'))$" --no-tests=error --output-on-failure
+
+      - name: Test the Intel half, under Rosetta
+        if: ${{ !cancelled() }}
+        run: |
+          arch -x86_64 /usr/bin/true || softwareupdate --install-rosetta --agree-to-license
+          failed=""
+          for t in $TESTS; do
+            exe="$(find build -type f -name "${t}" -perm +111 | head -1)"
+            if (cd "${RUNNER_TEMP}" && arch -x86_64 "${GITHUB_WORKSPACE}/${exe}" > "${t}.x86_64.txt" 2>&1); then
+              echo "passed ${t}"
+            else
+              echo "FAILED ${t}"
+              tail -40 "${RUNNER_TEMP}/${t}.x86_64.txt"
+              failed="${failed} ${t}"
+            fi
+          done
+          test -z "${failed}"
+
+      - name: Validate the AU
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          ditto build/products/Release/AU/Lockstep.component ~/Library/Audio/Plug-Ins/Components/Lockstep.component
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Eldr C0rm
+
+      - name: Draw the editor's pages
+        if: ${{ !cancelled() }}
+        run: $(find build -type f -name edDrumsScreenshots -perm +111 | head -1) "${RUNNER_TEMP}/pages"
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          products="build/products/Release"
+          version="$(sed -n 's/^project(edDrumsPlugin VERSION \(.*\))$/\1/p' source/elektron/edDrumsPlugin/CMakeLists.txt)"
+          name="Lockstep-${version}-macOS-universal"
+          out="${RUNNER_TEMP}/out"
+          mkdir -p "${out}"
+
+          # The installer: both bundles into /Library/Audio/Plug-Ins, never relocated to another copy
+          root="${RUNNER_TEMP}/pkgroot"
+          mkdir -p "${root}/Library/Audio/Plug-Ins/VST3" "${root}/Library/Audio/Plug-Ins/Components"
+          ditto "${products}/VST3/Lockstep.vst3" "${root}/Library/Audio/Plug-Ins/VST3/Lockstep.vst3"
+          ditto "${products}/AU/Lockstep.component" "${root}/Library/Audio/Plug-Ins/Components/Lockstep.component"
+          plist="${RUNNER_TEMP}/components.plist"
+          pkgbuild --analyze --root "${root}" "${plist}"
+          i=0
+          while /usr/libexec/PlistBuddy -c "Print :${i}" "${plist}" > /dev/null 2>&1; do
+            /usr/libexec/PlistBuddy -c "Delete :${i}:BundleIsRelocatable" "${plist}" > /dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :${i}:BundleIsRelocatable bool false" "${plist}"
+            i=$((i + 1))
+          done
+          test "${i}" -ge 2
+          pkgbuild --root "${root}" --component-plist "${plist}" --identifier com.c0remusic.lockstep \
+            --version "${version}" --install-location / "${out}/${name}.pkg"
+
+          # The zip: the bundles, the README and the licences
+          stage="${RUNNER_TEMP}/${name}"
+          mkdir -p "${stage}"
+          ditto "${products}/VST3/Lockstep.vst3" "${stage}/Lockstep.vst3"
+          ditto "${products}/AU/Lockstep.component" "${stage}/Lockstep.component"
+          cp scripts/macos/README.txt NOTICE.md LICENSE.md "${stage}/"
+          cp source/elektron/md/mdEngine/LICENSE "${stage}/LICENSE-AGPL.txt"
+          cp source/elektron/edDrumsPlugin/resources/lockstep/fonts/OFL.txt "${stage}/Barlow-OFL.txt"
+          ditto -c -k --keepParent "${stage}" "${out}/${name}.zip"
+          (cd "${out}" && shasum -a 256 *.pkg *.zip | tee SHA256.txt)
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lockstep-macOS-universal-${{ github.sha }}
+          path: ${{ runner.temp }}/out/*
+
+      - name: Upload the pages drawn
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lockstep-macOS-pages-${{ github.sha }}
+          path: ${{ runner.temp }}/pages/*
