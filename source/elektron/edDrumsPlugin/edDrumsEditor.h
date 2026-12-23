@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "edDrumsEditorBrowse.h"
+#include "edDrumsEditorLocks.h"
 #include "edDrumsEditorMix.h"
 #include "edDrumsEditorPattern.h"
 #include "edDrumsEditorTrack.h"
@@ -57,6 +58,8 @@ namespace elektron::drums
 		const TrackPage& trackPage() const { return m_trackPage; }
 		const PatternPage& patternPage() const { return m_pattern; }
 		const MixPage& mixPage() const { return m_mix; }
+		// The Locks step by step, which the Track and Pattern pages show (their locksArea)
+		const LocksView& locksView() const { return m_locks; }
 		// For tests: the Mix page's focus (MixPage::show)
 		void showMixFocus(int _focus)
 		{
@@ -214,6 +217,10 @@ namespace elektron::drums
 				m_chosen.erase(_track * SeqSteps + _step);
 		}
 		int lockSection(const int _parameter) const override { return m_trackPage.lockSection(_parameter); }
+		std::vector<ui::SoundItem> soundItems(const int _section) const override
+		{
+			return m_trackPage.soundItems(_section);
+		}
 		void openTrack(int _track) override;
 		void exportFile(Export _what, int _track) override;
 		void addFileHit(ui::Hit _hit, Export _what, int _track) override;
@@ -254,7 +261,6 @@ namespace elektron::drums
 		// Ticket 31: a knob or a list moves up and right, down and left; _fine (Shift) a tenth as fast
 		void cellDrag(const ui::Cell& _cell, juce::Point<float> _delta, bool _fine = false);
 		// The normalised range a drag or the wheel moves a cell in: PITCH within its machine's bound, else all
-		static std::pair<float, float> cellRange(const ui::Cell& _cell);
 		void cellUp(const ui::Cell& _cell);
 		bool lockable(const ui::Cell& _cell) const;
 		bool sectionOff(const juce::String& _section) const;
@@ -376,13 +382,15 @@ namespace elektron::drums
 		int m_track = 0;
 		bool m_menu = false;
 		int m_assign = -1;
-		TrackPage m_trackPage{*this};
+		LocksView m_locks{*this};
+		TrackPage m_trackPage{*this, m_locks};
 		juce::String m_focus = "f";
 		int m_stepPage = 0;
 		std::set<int> m_chosen;				// the steps chosen, Track * SeqSteps + step (stepChosen)
 		std::vector<int> m_pickSteps;		// pickStep()
 		int m_pickPattern = 0;				// ... its pattern
 		int m_pickLine = SampleLock;		// ... and its lane
+		Page m_pickPage = Page::Track;		// ... and the page that asked, shown again
 		bool m_pickLayer = false;			// Browse chosen for the sample of the Track shown's layer
 		Page m_pressPage = Page::Track;		// the page the last press fell on
 		uint32_t m_importsSeen = 0;			// the Processor's imports this editor told
@@ -402,7 +410,7 @@ namespace elektron::drums
 		double m_toastUntil = 0;
 		bool m_toastError = false;
 		// The four in Page's order: the one shown is m_pages[m_page]
-		PatternPage m_pattern{*this};
+		PatternPage m_pattern{*this, m_locks};
 		MixPage m_mix{*this};
 		const std::array<ScreenPage*, 4> m_pages{&m_trackPage, &m_browse, &m_pattern, &m_mix};
 		Selector m_selector;

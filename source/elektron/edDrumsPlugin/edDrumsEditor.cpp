@@ -438,7 +438,9 @@ namespace elektron::drums
 	{
 		followWav();
 		// A Track shown by Push's Track relay
-		showTrack(m_processor.shownTrack());
+		// (not under a press, whose hit the layout would replace)
+		if(m_press.hit < 0)
+			showTrack(m_processor.shownTrack());
 		// A Track's light falls by 0.8 each 30th of a second once its voice stops, whatever the frames' rate
 		const uint32_t live = m_processor.liveTracks();
 		const float fall = std::pow(0.8f, static_cast<float>(_seconds * 30));
@@ -981,6 +983,14 @@ namespace elektron::drums
 
 	bool Editor::keyPressed(const juce::KeyPress& _key)
 	{
+		// Under a press, no key lays the page out again: the press holds a hit of the one shown
+		if(m_press.hit >= 0)
+		{
+			const int code = juce::CharacterFunctions::toUpperCase(static_cast<juce::juce_wchar>(_key.getKeyCode()));
+			if(_key == juce::KeyPress::upKey || _key == juce::KeyPress::downKey || _key == juce::KeyPress::escapeKey
+				|| (_key.getModifiers().isCommandDown() && (code == 'Z' || code == 'Y')))
+				return true;
+		}
 		// The Track above or below, on every page (v25); left and right stay free
 		if(_key == juce::KeyPress::upKey || _key == juce::KeyPress::downKey)
 		{
@@ -1002,13 +1012,19 @@ namespace elektron::drums
 		{
 			if(m_selector.open || m_menu)
 				m_selector.open = m_menu = false;
-			else if(m_page == Page::Track && (m_trackPage.section() >= 0 || m_trackPage.machinesShown()))
+			else if((m_page == Page::Track ? m_trackPage.locksShown() : m_page == Page::Pattern
+				&& m_pattern.list() == PatternPage::List::Shut && m_pattern.locksShown()) && m_locks.listShown())
+				m_locks.shutList();
+			else if(m_page == Page::Track && (m_trackPage.section() >= 0 || m_trackPage.machinesShown()
+				|| m_trackPage.locksShown()))
 			{
 				m_trackPage.show(-1, 0);
 				m_trackPage.showMachines(false);
 			}
 			else if(m_page == Page::Pattern && m_pattern.list() != PatternPage::List::Shut)
 				m_pattern.shutList();
+			else if(m_page == Page::Pattern && m_pattern.locksShown())
+				m_pattern.showLocks(false);
 			else if(m_page == Page::Mix && m_mix.focus() != MixPage::NoFocus)
 				m_mix.show(MixPage::NoFocus);
 			else if(m_assign >= 0)
@@ -1064,7 +1080,7 @@ namespace elektron::drums
 				m_press = {};
 				cellDown(cell);
 				const int up = _wheel.deltaY > 0 ? 1 : -1;
-				const auto [low, high] = cellRange(cell);
+				const auto [low, high] = cell.range();
 				cellSet(cell, cell.isList()
 					? cell.normalisedOf(juce::jlimit(0, cell.count() - 1, cell.indexOf(m_press.value) + up))
 					: juce::jlimit(low, high, m_press.value + static_cast<float>(up) / 127));
@@ -1152,19 +1168,9 @@ namespace elektron::drums
 		const float width = _cell.look == Cell::Look::Small ? 40 : v25Value ? v25(240)
 			: _cell.look == Cell::Look::Encoder || _cell.look == Cell::Look::Thin || _cell.look == Cell::Look::Row ? 60
 			: std::max(_cell.w - 4, 20.0f);
-		const auto [low, high] = cellRange(_cell);
+		const auto [low, high] = _cell.range();
 		m_press.value = juce::jlimit(low, high, m_press.value + move / width * (_fine ? 0.1f : 1.0f));
 		cellSet(_cell, m_press.value);
-	}
-
-	std::pair<float, float> Editor::cellRange(const Cell& _cell)
-	{
-		// PITCH stops at the machine's bound (ticket 39: SOPHIE's and VINTAGE's 24 semitones about C4)
-		if(_cell.format != Cell::Format::Pitch || !_cell.bound)
-			return {0.0f, 1.0f};
-		const auto* p = _cell.parameter;
-		return {p->convertTo0to1(static_cast<float>(60 - _cell.bound)),
-			p->convertTo0to1(static_cast<float>(60 + _cell.bound))};
 	}
 
 	bool Editor::turning(const Cell& _cell) const
@@ -1230,7 +1236,7 @@ namespace elektron::drums
 		const auto cell = *at;
 		auto& p = *cell.parameter;
 		const auto& range = p.getNormalisableRange();
-		const auto [low, high] = cellRange(cell);
+		const auto [low, high] = cell.range();
 		const auto set = [&, low = low, high = high](const float _normalised)
 		{
 			cellSet(cell, juce::jlimit(low, high, _normalised));
@@ -1699,6 +1705,7 @@ namespace elektron::drums
 		m_pickSteps = _steps;
 		m_pickLine = _line;
 		m_pickPattern = m_processor.currentPattern();
+		m_pickPage = m_page;
 		showPage(Page::Browse);
 	}
 
@@ -1739,7 +1746,7 @@ namespace elektron::drums
 				return;
 		if(steps.size() > 1)
 			toast(juce::String(static_cast<int>(steps.size())) + " steps play " + _entry.name);
-		showPage(Page::Track);
+		showPage(m_pickPage);
 	}
 
 	void Editor::importRytmSound(const int _track, const juce::File& _file)

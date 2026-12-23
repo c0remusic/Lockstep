@@ -74,6 +74,34 @@ namespace
 		}
 	}
 
+	// Track 1's lanes opened from the Track page's head: DECAY, CUTOFF and the reverb send drawn at each of its trigs,
+	// the pattern's own Lock of TUNE, past the steps shown, cleared
+	void lanes(Editor& _editor, const Processor& _processor)
+	{
+		const auto left = juce::ModifierKeys::leftButtonModifier;
+		_editor.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));	// the steps chosen
+		_editor.tick();
+		drag(_editor, _editor.trackPage().locksArea().getCentre(), {}, left);
+		_editor.tick();
+		drag(_editor, _editor.locksView().clearArea(_processor.parameter("t01_m1")->getParameterIndex()).getCentre(), {},
+			left);
+		_editor.tick();
+		const float heights[][5]{{0.55f, 0.27f, 0.42f, 0.75f, 0.2f}, {0.11f, 0.25f, 0.38f, 0.57f, 0.85f},
+			{0, 0, 0, 0.35f, 0.7f}};
+		const char* const ids[]{"t01_m2", "t01_flt_freq", "t01_send_reverb"};
+		const int steps[]{0, 3, 6, 10, 14};
+		for(const int s : {3, 6, 14})
+			drag(_editor, _editor.trackPage().stepArea(s).getCentre(), {}, left);
+		for(size_t k = 0; k < 3; ++k)
+			for(size_t i = 0; i < 5; ++i)
+				if(const float h = heights[k][i]; h > 0)
+				{
+					const auto lane = _editor.locksView().stepArea(_processor.parameter(ids[k])->getParameterIndex(), steps[i]);
+					drag(_editor, {lane.getCentreX(), lane.getBottom() - juce::roundToInt(h
+						* static_cast<float>(lane.getHeight()))}, {}, left);
+				}
+	}
+
 	// The manual's: Track 4's steps 3 and 7 chosen on the Pattern page, their ratchets turned up
 	void ratchets(Editor& _editor)
 	{
@@ -151,6 +179,12 @@ int main(const int _argc, char** _argv)
 			shot("lockstep-step.png");
 			lock(editor);
 			shot("lockstep-locks.png");
+			lanes(editor, processor);
+			shot("lockstep-lanes.png");
+			editor.showPage(P::Pattern);
+			editor.tick();
+			drag(editor, editor.patternPage().locksArea().getCentre(), {}, juce::ModifierKeys::leftButtonModifier);
+			shot("lockstep-pattern-lanes.png");
 		}
 		processor.setPlayHead(nullptr);
 	}

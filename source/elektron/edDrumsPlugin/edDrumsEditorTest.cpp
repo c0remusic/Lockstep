@@ -1011,6 +1011,246 @@ namespace
 		check(!rows.actionArea(3).isEmpty(), "MIDI after DUPLICATE");
 	}
 
+	// The Locks step by step (LocksView), on the Track page and on the Pattern page: opened by the head's LOCKS; + LOCK
+	// adds a lane, a press writes a Lock at its height, a drag draws, Shift moves finely, the wheel steps, a
+	// double-click and Alt take off, CLEAR takes the lane; a sample's lane asks the Library and comes back
+	void lockLanes(const juce::File& _folder)
+	{
+		Processor processor;
+		Editor editor(processor);
+		editor.showPage(Editor::Page::Track);
+		editor.tick();
+		const auto& page = editor.trackPage();
+		const auto& lanes = editor.locksView();
+		const auto pattern = [&]() -> const Pattern&
+		{
+			return processor.sequencer().pattern(processor.currentPattern());
+		};
+		const auto edit = [&](const std::function<void(Pattern&)>& _edit)
+		{
+			processor.editSequencer([&](Sequencer& _s) { _edit(_s.editPattern(_s.currentPattern())); });
+		};
+		const auto indexOf = [&](const char* _id) { return processor.parameter(_id)->getParameterIndex(); };
+		const int freq = indexOf("t01_flt_freq");
+		const auto locks = [&](const int _parameter)
+		{
+			int bits = 0;
+			for(int n = 0; n < 16; ++n)
+				bits |= lockAt(pattern(), 0, n, _parameter) ? 1 << n : 0;
+			return bits;
+		};
+		const auto valueOf = [&](const int _parameter, const int _step)
+		{
+			const auto* lock = lockAt(pattern(), 0, _step, _parameter);
+			return lock ? lock->value : -1.0f;
+		};
+		const auto at = [&](const int _parameter, const int _step, const float _height)
+		{
+			const auto r = lanes.stepArea(_parameter, _step);
+			return juce::Point<int>(r.getCentreX(), r.getBottom() - juce::roundToInt(_height
+				* static_cast<float>(r.getHeight())));
+		};
+		edit([](Pattern& _p) { _p.clearTrack(0); });
+
+		// Opened, a lane added from the list
+		click(editor, page.locksArea().getCentre());
+		const bool opened = page.locksShown() && lanes.count() == 0 && lanes.stepArea(freq, 0).isEmpty();
+		click(editor, lanes.addArea().getCentre());
+		const bool listed = lanes.listShown() && !lanes.entryArea(freq).isEmpty();
+		snapshot(editor, _folder.getChildFile("locks-list.png"));
+		click(editor, lanes.entryArea(freq).getCentre());
+		check(opened && listed && !lanes.listShown() && !lanes.stepArea(freq, 0).isEmpty() && locks(freq) == 0,
+			"LOCKS shows the Track's lanes, + LOCK's list adds CUTOFF's, no Lock written");
+
+		// Each entry of the list plays a Lock, inside the window, over no other
+		click(editor, lanes.addArea().getCentre());
+		{
+			int entries = 0, wrong = 0;
+			std::vector<juce::Rectangle<int>> boxes;
+			for(int i = 0; i < processor.getParameters().size(); ++i)
+			{
+				const auto r = lanes.entryArea(i);
+				if(r.isEmpty())
+					continue;
+				++entries;
+				wrong += processor.locks().lockable(i, 0) && r.getBottom() < page.stepArea(0).getY()
+					&& r.getRight() <= editor.getWidth() ? 0 : 1;
+				for(const auto& b : boxes)
+					wrong += b.reduced(1).intersects(r.reduced(1)) ? 1 : 0;
+				boxes.push_back(r);
+			}
+			check(entries > 40 && wrong == 0, "+ LOCK lists " + juce::String(entries) + " values, each lockable, over the "
+				"steps, none on another");
+		}
+		editor.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+		check(!lanes.listShown() && page.locksShown(), "Escape shuts the list alone");
+
+		// A press at a height, a drag across, fine moves, the wheel
+		click(editor, at(freq, 2, 0.5f));
+		check(locks(freq) == 0b100 && std::abs(valueOf(freq, 2) - 64) <= 2 && !pattern().step(0, 2).trig,
+			"a press half way up step 3 locks CUTOFF there at " + juce::String(valueOf(freq, 2)));
+		drag(editor, at(freq, 4, 0.75f), at(freq, 7, 0.75f) - at(freq, 4, 0.75f));
+		check(locks(freq) == 0b11110100 && std::abs(valueOf(freq, 6) - 95) <= 2, "a drag from step 5 to 8 draws them at "
+			+ juce::String(valueOf(freq, 6)));
+		const float before = valueOf(freq, 2);
+		drag(editor, at(freq, 2, 0.1f), {0, -40}, juce::ModifierKeys::shiftModifier);
+		const float fine = valueOf(freq, 2);
+		check(fine > before && fine < before + 8, "Shift dragged 40 px up moves the Lock from " + juce::String(before) + " to "
+			+ juce::String(fine));
+		juce::MouseWheelDetails wheel{};
+		wheel.deltaY = 1.0f;
+		editor.mouseWheelMove(mouse(editor, at(freq, 2, 0.5f), at(freq, 2, 0.5f)), wheel);
+		editor.mouseWheelMove(mouse(editor, at(freq, 1, 0.5f), at(freq, 1, 0.5f)), wheel);
+		check(valueOf(freq, 2) == fine + 1 && !(locks(freq) & 2), "the wheel moves a Lock by one, and writes none");
+		editor.tick();
+		snapshot(editor, _folder.getChildFile("locks-track.png"));
+
+		// Taken off: a double-click a step's, Alt dragged several; the lane stays when its last goes
+		doubleClick(editor, at(freq, 2, 0.5f));
+		const bool one = locks(freq) == 0b11110000;
+		drag(editor, at(freq, 4, 0.5f), at(freq, 7, 0.5f) - at(freq, 4, 0.5f), juce::ModifierKeys::altModifier);
+		editor.tick();
+		check(one && locks(freq) == 0 && lanes.count() == 0 && !lanes.stepArea(freq, 0).isEmpty(),
+			"a double-click takes step 3's Lock off, Alt dragged the others; the empty lane stays");
+
+		// A list's lane writes its words' values alone
+		const int mode = indexOf("t01_lfo1_shape");
+		click(editor, lanes.addArea().getCentre());
+		if(!lanes.entryArea(mode).isEmpty())
+		{
+			click(editor, lanes.entryArea(mode).getCentre());
+			click(editor, at(mode, 0, 0.98f));
+			click(editor, at(mode, 1, 0.02f));
+			check(valueOf(mode, 0) == 6 && valueOf(mode, 1) == 0, "WAVE's lane: its last word at the top, its first at the "
+				"foot");
+		}
+		else
+			editor.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+
+		// CLEAR takes the lane with its Locks past the page shown too; UNDO brings them back
+		edit([freq](Pattern& _p)
+		{
+			_p.trackLength[0] = 32;
+			_p.setLock(0, 3, static_cast<uint16_t>(freq), 40.0f);
+			_p.setLock(0, 20, static_cast<uint16_t>(freq), 40.0f);
+		});
+		editor.tick();
+		click(editor, lanes.clearArea(freq).getCentre());
+		const bool cleared = locks(freq) == 0 && !lockAt(pattern(), 0, 20, freq) && lanes.stepArea(freq, 0).isEmpty();
+		editor.keyPressed(juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0));
+		editor.tick();
+		check(cleared && lockAt(pattern(), 0, 20, freq) && !lanes.stepArea(freq, 0).isEmpty(),
+			"CLEAR takes CUTOFF's Locks on 32 steps and its lane; UNDO brings them back");
+
+		// A double-click on CLEAR takes one lane, not the one that moves up under the pointer
+		edit([&](Pattern& _p)
+		{
+			_p.setLock(0, 1, static_cast<uint16_t>(freq), 40.0f);
+			_p.setLock(0, 1, static_cast<uint16_t>(indexOf("t01_flt_res")), 40.0f);
+		});
+		editor.tick();
+		doubleClick(editor, lanes.clearArea(freq).getCentre());
+		check(!lockAt(pattern(), 0, 1, freq) && lockAt(pattern(), 0, 1, indexOf("t01_flt_res")),
+			"a double-click on CUTOFF's CLEAR leaves RESO's Locks");
+		edit([freq](Pattern& _p) { _p.setLock(0, 3, static_cast<uint16_t>(freq), 40.0f); });
+
+		// A trig's own note plays over a Lock of PITCH: its lane shows it, moves it and takes it off
+		{
+			const int note = indexOf("t01_note");
+			edit([&](Pattern& _p)
+			{
+				_p.setTrig(0, 5, true, 100);
+				_p.step(0, 5).note = 72;
+				_p.setLock(0, 5, static_cast<uint16_t>(note), 48.0f);
+			});
+			editor.tick();
+			editor.mouseWheelMove(mouse(editor, at(note, 5, 0.5f), at(note, 5, 0.5f)), wheel);
+			const bool moved = pattern().step(0, 5).note == 73 && valueOf(note, 5) == 48;
+			doubleClick(editor, at(note, 5, 0.5f));
+			check(moved && pattern().step(0, 5).note == NoNote && !lockAt(pattern(), 0, 5, note),
+				"PITCH's lane moves the trig's own note, and a double-click takes it off with its Lock");
+		}
+
+		// The Track stays while a lane is drawn in: its hits are the press's
+		editor.tick();
+		{
+			const auto lane = at(indexOf("t01_flt_res"), 3, 0.5f);
+			editor.mouseDown(mouse(editor, lane, lane));
+			editor.keyPressed(juce::KeyPress(juce::KeyPress::downKey));
+			processor.setShownTrack(1);
+			editor.tick();
+			const bool held = editor.track() == 0;
+			editor.mouseDrag(mouse(editor, lane.translated(0, -20), lane));
+			editor.mouseUp(mouse(editor, lane.translated(0, -20), lane));
+			editor.tick();
+			check(held && editor.track() == 1, "a Track asked for under a press waits for its end");
+			editor.showTrack(0);
+			editor.tick();
+		}
+
+		// More than five lanes: pages; the lane added shown
+		for(const char* id : {"t01_flt_res", "t01_pan", "t01_level", "t01_send_delay", "t01_send_reverb"})
+			edit([&](Pattern& _p) { _p.setLock(0, 0, static_cast<uint16_t>(indexOf(id)), 50.0f); });
+		editor.tick();
+		const int reverb = indexOf("t01_send_reverb");
+		const bool past = lanes.stepArea(reverb, 0).isEmpty() && !lanes.pageArea(1).isEmpty();
+		click(editor, lanes.pageArea(1).getCentre());
+		check(past && !lanes.stepArea(reverb, 0).isEmpty(), "past five lanes the dots page them");
+
+		// The Pattern page: the same lanes, the Track's row over them, its arrows, its steps still set there
+		editor.showPage(Editor::Page::Pattern);
+		editor.tick();
+		const auto& rows = editor.patternPage();
+		check(!rows.locksShown(), "the Pattern page keeps its rows");
+		click(editor, rows.locksArea().getCentre());
+		editor.tick();
+		snapshot(editor, _folder.getChildFile("locks-pattern.png"));
+		click(editor, at(freq, 9, 0.5f));
+		const auto trig = rows.stepArea(0, 9).getCentre();
+		click(editor, trig);
+		check(rows.locksShown() && valueOf(freq, 9) > 0 && pattern().step(0, 9).trig && !pattern().step(1, 9).trig,
+			"on the Pattern page the lane locks step 10, the row over it sets its trig");
+		click(editor, rows.trackArrowArea(1).getCentre());
+		editor.tick();
+		click(editor, rows.stepArea(1, 9).getCentre());
+		check(editor.track() == 1 && lanes.count() == 0 && pattern().step(1, 9).trig && pattern().step(0, 9).trig,
+			"the arrow shows Track 2's lanes, none, and its row");
+		editor.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+		check(!rows.locksShown() && editor.track() == 1, "Escape brings the rows back");
+
+		// A sample's lane: a click shows the Library for that step, which comes back to the page that asked
+		editor.showTrack(0);
+		click(editor, rows.locksArea().getCentre());
+		click(editor, lanes.addArea().getCentre());
+		click(editor, lanes.entryArea(SampleLayerLock).getCentre());
+		click(editor, at(SampleLayerLock, 5, 0.5f));
+		editor.tick();
+		const bool asked = editor.page() == Editor::Page::Browse && editor.pickStep() == 5;
+		if(!editor.browsePage().rowArea(0).isEmpty())
+		{
+			doubleClick(editor, editor.browsePage().rowArea(0).getCentre());
+			editor.tick();
+			const auto* lock = lockAt(pattern(), 0, 5, SampleLayerLock);
+			check(asked && lock && editor.page() == Editor::Page::Pattern && rows.locksShown(), "the layer's sample lane asks "
+				"the Library for step 6 and comes back to the Pattern page");
+			drag(editor, at(SampleLayerLock, 5, 0.5f), {0, 0}, juce::ModifierKeys::altModifier);
+			check(!lockAt(pattern(), 0, 5, SampleLayerLock) && editor.page() == Editor::Page::Pattern,
+				"Alt takes a sample's Lock off, the Library not asked");
+		}
+		else
+			check(false, "the Library lists a sample to lock");
+
+		// The tiles come back by the title, a focus shuts the lanes
+		editor.showPage(Editor::Page::Track);
+		editor.tick();
+		const bool kept = page.locksShown();
+		click(editor, page.locksTitleArea().getCentre());
+		check(kept && !page.locksShown() && !page.titleArea(2).isEmpty(), "LOCKS' title brings the tiles back");
+		click(editor, page.locksArea().getCentre());
+		editor.showFocus(2);
+		check(!page.locksShown() && page.section() == 2, "a section's focus takes the lanes' place");
+	}
+
 	// Ticket 04 of .scratch/lockstep-v25: the Pattern page as the v25 mockup draws it (patternRows(), 1600 px wide):
 	// its steps and STEP's values at the mockup's places; a row's steps set, painted and chosen as the Track page's; the
 	// steps chosen on Pattern are those the Track page locks, and back; STEP writes every step chosen, their cells
@@ -2545,6 +2785,7 @@ namespace
 		seqMoved();
 		trackTiles(_folder);
 		trackSteps(_folder);
+		lockLanes(_folder);
 		patternRows(_folder);
 		patternList(_folder);
 		mixPage(_folder);

@@ -365,22 +365,29 @@ ol.tight li { margin-bottom: 6px; }
 <section class="sheet" data-name="locks" data-line="Values set on single steps" data-group="track">
 	<h2>Locks</h2><p>Parameter values that apply to single steps</p>
 	<div class="body">
-		<div class="w7 shot"><img src="../images/lockstep-locks.png" alt="Steps 1 and 11 chosen, three values locked">
-			<u style="left:7.4%;top:82.9%">1</u><u style="left:48.6%;top:7%">2</u><u style="left:14%;top:18.2%">3</u><u style="left:69%;top:82.9%">4</u>
+		<div class="w6 shot" style="height:366px"><img src="../images/lockstep-locks.png" alt="Steps 1 and 11 chosen, three values locked">
+			<u style="left:7.4%;top:92.4%">1</u><u style="left:48.6%;top:7.8%">2</u><u style="left:14%;top:20.3%">3</u><u style="left:69%;top:92.4%">4</u>
+		</div>
+		<div class="w6 shot" style="height:366px"><img src="../images/lockstep-lanes.png" alt="Track 1's Locks in rows: decay, cutoff and reverb, a cell per step">
+			<u style="left:93.2%;top:7.8%">5</u>
 		</div>
 		<div class="t w5 lock">
 			<h3>Lock a value</h3>
-			<ol>
-				<li><b>Right-click a step.</b> Right-click more, or drag across them with the right button. A red bar marks the ones chosen.</li>
-				<li>The top of the page turns red. While it is red, <b>your changes go only to those steps</b>.</li>
+			<ol class="tight">
+				<li><b>Right-click a step</b>, or drag across several with the right button. A red bar marks the ones chosen.</li>
+				<li>The top of the page turns red: <b>your changes go only to those steps</b>, until you press <b>Esc</b> or click elsewhere.</li>
 				<li><b>Drag a value.</b> It turns red once locked. Double-click it to remove the Lock.</li>
 				<li>A dash per section shows <b>where a step holds Locks</b>, in that section's colour.</li>
 			</ol>
-			<p>Press <b>Esc</b>, or click elsewhere on the page, to go back to the Track.</p>
 		</div>
-		<div class="t w4 lock"><h3>Without a hit</h3><p>You can lock values on an empty step. They change the sound of the last hit while it rings.</p></div>
-		<div class="t w4 lock"><h3>Slide</h3><p>With <b>slide</b> on (page 10), the step's Locks glide to the next hit's values.</p></div>
-		<div class="t w4 quiet"><h3>What cannot be locked</h3><p>The machine and the output. Removing a hit removes its Locks.</p></div>
+		<div class="t w4 lock">
+			<h3>A row per value</h3>
+			<ol class="tight" style="counter-reset:n 4">
+				<li><b>Locks</b>, here and at the top of the Pattern page, shows the Track's Locks in rows, a cell per step. <b>+ lock</b> adds a row.</li>
+			</ol>
+			<p>Drag in a row to draw, with <b>shift</b> for small moves or <b>alt</b> to erase. The wheel moves a Lock by one, and a double-click clears a step. <b>Clear</b> removes the row and all its Locks.</p>
+		</div>
+		<div class="t w3 quiet"><h3>Good to know</h3><p>Locks on an empty step change the last hit while it rings. With <b>slide</b> on (page 10), they glide to the next hit's values.</p><p>You can't lock the machine or the output. Removing a hit removes its Locks.</p></div>
 	</div>
 </section>
 
@@ -403,7 +410,7 @@ ol.tight li { margin-bottom: 6px; }
 		</div>
 		<div class="t w4 green"><h3>Polymeter</h3><p>Tracks can have different lengths, such as 12 and 16 steps. Each one loops on its own until the pattern restarts.</p></div>
 		<div class="t w4"><h3>In the list, right-click</h3><p>Play next, copy, paste, duplicate, add to the chain, import and export a pattern as a file.</p></div>
-		<div class="t w4 lock"><h3>Across Tracks</h3><p>Right-click steps on any rows to choose them together, then set them all in <b>STEP</b>, on the next page.</p></div>
+		<div class="t w4 lock"><h3>Across Tracks</h3><p>Right-click steps on any rows to choose them together, then set them all in <b>STEP</b>, on the next page. <b>Locks</b> shows the selected Track's Locks in rows (page 8).</p></div>
 	</div>
 </section>
 

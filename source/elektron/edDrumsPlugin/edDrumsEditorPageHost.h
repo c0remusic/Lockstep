@@ -102,6 +102,8 @@ namespace elektron::drums
 		virtual std::vector<std::pair<int, int>> chosenSteps() const = 0;
 		// The section of the Track page a Track's parameter (by index) is a value of, -1 for none (TrackPage)
 		virtual int lockSection(int _parameter) const = 0;
+		// That page's section _section's values on the Track shown, as it names and writes them
+		virtual std::vector<ui::SoundItem> soundItems(int _section) const = 0;
 		// Track _track shown on the Track page
 		virtual void openTrack(int _track) = 0;
 		// The pattern playing as a file, _track's alone or -1 for all of them, over midiPasses() passes: its MIDI, or

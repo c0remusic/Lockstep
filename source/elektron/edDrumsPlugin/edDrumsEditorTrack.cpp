@@ -129,6 +129,9 @@ namespace elektron::drums
 			return {FocusDrawing.getRight() - 12, FocusDrawing.getBottom() - 5.4f, 11, 4.4f};
 		}
 
+		// The Locks in the tiles' place: the first lane's steps under its name, on the steps' columns, five 105 apart
+		constexpr float LanesY = 176, LaneH = 62, LanePitch = 105, LocksPx = 13;
+
 		// The machine list (machineList()), in the tiles' place: a family a column of 20 at most, its name at 128, its
 		// machines from 156, 26 apart; a short family under the one before it when both fit in a column
 		constexpr int ListRows = 20;
@@ -144,6 +147,12 @@ namespace elektron::drums
 		juce::Rectangle<float> stepBox(const int _i)
 		{
 			return {vx(M + static_cast<float>(_i) * (StepW + 8)), vy(StepsY), v25(StepW), v25(StepH)};
+		}
+		// LOCKS, at the head's right end, as wide as its longest
+		juce::Rectangle<float> locksBox()
+		{
+			const float w = Painter::widthV25("locks 88", LocksPx, 600);
+			return wordHitV25(vx(1584) - w, vy(StepsHeadBase), w, LocksPx);
 		}
 		juce::String stepPageLabel(const int _page)
 		{
@@ -388,7 +397,7 @@ namespace elektron::drums
 
 	juce::Rectangle<int> TrackPage::hitArea() const
 	{
-		return m_section < 0 && !m_machines && tileOff(SLayer, -1) ? m_host.toPx(hitBox()) : juce::Rectangle<int>();
+		return tilesShown() && tileOff(SLayer, -1) ? m_host.toPx(hitBox()) : juce::Rectangle<int>();
 	}
 
 	juce::Rectangle<int> TrackPage::padArea(const int _track) const
@@ -443,6 +452,16 @@ namespace elektron::drums
 		return m_host.toPx(m_stepPages[static_cast<size_t>(juce::jlimit(0, 3, _page))]);
 	}
 
+	juce::Rectangle<int> TrackPage::locksArea() const
+	{
+		return m_host.toPx(locksBox());
+	}
+
+	juce::Rectangle<int> TrackPage::locksTitleArea() const
+	{
+		return m_showLocks ? m_host.toPx(m_focusTitle) : juce::Rectangle<int>();
+	}
+
 	juce::Rectangle<int> TrackPage::doubleArea() const
 	{
 		return m_host.toPx(m_double);
@@ -472,14 +491,14 @@ namespace elektron::drums
 	{
 		if(m_section == SLayer)
 			return m_host.toPx(FocusDrawing);
-		return m_section < 0 && !m_machines ? m_host.toPx(tileBox(tileOf(SLayer, -1))) : juce::Rectangle<int>();
+		return tilesShown() ? m_host.toPx(tileBox(tileOf(SLayer, -1))) : juce::Rectangle<int>();
 	}
 
 	juce::Rectangle<float> TrackPage::voiceDropBox() const
 	{
 		if(m_section == SVoice)
 			return FocusDrawing;
-		return m_section < 0 && !m_machines ? tileBox(tileOf(SVoice, -1)) : juce::Rectangle<float>();
+		return tilesShown() ? tileBox(tileOf(SVoice, -1)) : juce::Rectangle<float>();
 	}
 
 	juce::Rectangle<int> TrackPage::voiceArea() const
@@ -497,15 +516,28 @@ namespace elektron::drums
 		m_section = juce::jlimit(-1, Sections - 1, _section);
 		// The voice's page is Machine's (machinePage); another section's too, kept while it shows
 		m_page = m_section < 0 ? 0 : juce::jlimit(0, pages(m_section) - 1, _page);
+		m_showLocks = false;
 		if(m_section >= 0)
 			m_machines = false;
+	}
+
+	void TrackPage::showLocks(const bool _open)
+	{
+		if(_open)
+			m_locks.open();
+		m_showLocks = _open;
+		m_machines = false;
+		m_section = -1;
 	}
 
 	void TrackPage::showMachines(const bool _open)
 	{
 		m_machines = _open;
 		if(_open)
+		{
 			m_section = -1;
+			m_showLocks = false;
+		}
 	}
 
 	int TrackPage::machinePages() const
@@ -529,7 +561,7 @@ namespace elektron::drums
 	juce::String TrackPage::key() const
 	{
 		juce::String key;
-		key << m_page << "/" << m_section << "/" << (m_machines ? 1 : 0);
+		key << m_page << "/" << m_section << "/" << (m_machines ? 1 : 0) << (m_showLocks ? 1 : 0);
 		return key;
 	}
 
@@ -539,7 +571,8 @@ namespace elektron::drums
 		juce::String key;
 		for(const auto& t : Tiles)
 			key << (tileOff(t.section, t.drive) ? 1 : 0);
-		key << (choiceOf(*trackParameter("duck_source")) ? 1 : 0) << "/" << trackLength();
+		key << (choiceOf(*trackParameter("duck_source")) ? 1 : 0) << "/" << trackLength() << "/"
+			<< m_locks.contentKey();
 		return key;
 	}
 
@@ -625,6 +658,8 @@ namespace elektron::drums
 			buildMachines();
 		else if(m_section >= 0)
 			buildFocus();
+		else if(m_showLocks)
+			buildLocks();
 		else
 			buildTiles();
 		buildSteps();
@@ -852,6 +887,30 @@ namespace elektron::drums
 				m_host.addHit(std::move(open));
 			}
 		}
+	}
+
+	void TrackPage::buildLocks()
+	{
+		// A focus's rule, its title the way back to the tiles, what a drag does; + LOCK at the right end
+		const float base = vy(FocusTitle), w = Painter::widthV25("LOCKS", 22, 600);
+		m_rules.push_back({{vx(M), vy(FocusTop), v25(1568), v25(2)}, colour::lock});
+		m_texts.push_back({"LOCKS", vx(M), base, 22, look::ink, 600});
+		m_texts.push_back({m_locks.listShown() ? "choose a value to lock"
+			: "drag in a row to draw, double-click to clear a step", vx(M) + w + v25(18), base, 15, look::mid, 500});
+		m_focusTitle = wordHitV25(vx(M), base, w, 22);
+		Hit back;
+		back.r = m_focusTitle;
+		back.keepsLocks = true;
+		back.click = [this] { m_host.showTiles(); };
+		m_host.addHit(std::move(back));
+		LocksView::Place place;
+		place.cell = {vx(M), vy(LanesY), v25(StepW), v25(LaneH)};
+		place.stepPitch = v25(StepW + 8);
+		place.lanePitch = v25(LanePitch);
+		place.name = {vx(M), vy(LanesY - 9)};
+		place.clearX = vx(1584) - Painter::widthV25("clear", 13, 500);
+		place.add = {vx(1584), base};
+		m_locks.build(place);
 	}
 
 	void TrackPage::buildFocus()
@@ -1285,6 +1344,14 @@ namespace elektron::drums
 			m_host.addHit(std::move(twice));
 		}
 
+		{
+			Hit locks;
+			locks.r = locksBox();
+			locks.keepsLocks = true;
+			locks.click = [this] { showLocks(!m_showLocks); };
+			m_host.addHit(std::move(locks));
+		}
+
 		// The steps of the page shown: a press sets or clears the trig and a drag paints the same over the cells it
 		// crosses; the right button chooses the step for Locks, and a drag several, or releases them. Each repainted
 		// when what it shows changes: its trig, the length, chosen, playing, the sections it locks
@@ -1385,6 +1452,16 @@ namespace elektron::drums
 		_p.textV25(vx(colX(10) + 86), vy(StepsHeadBase), juce::String(length), 13, look::ink, 600);
 		_p.textV25(m_double.getX(), vy(StepsHeadBase), "double", 13, length * 2 <= SeqSteps ? look::mid : look::low,
 			600);
+		// LOCKS and how many values the Track locks, underlined while they show
+		{
+			const auto word = m_locks.word();
+			_p.textV25(vx(1584), vy(StepsHeadBase), word, LocksPx, look::ink, 600, Align::Right);
+			if(m_showLocks)
+			{
+				const float w = Painter::widthV25(word, LocksPx, 600);
+				_p.rect(vx(1584) - w, vy(StepsHeadBase + 3), w, v25(1), look::ink);
+			}
+		}
 
 		// The steps: a trig filled to its velocity with its marks, an empty step outlined, past the length dim; chosen
 		// for Locks a red bar across its
@@ -1516,7 +1593,7 @@ namespace elektron::drums
 				_p.words(vx(16), vy(FocusFoot), {"assign"}, armed ? 0 : -1, Px{16}, familyColour(m_section), WordGap);
 		}
 
-		if(m_section < 0 && !m_machines && tileOff(SLayer, -1))
+		if(tilesShown() && tileOff(SLayer, -1))
 			drawSoundSection(_p, SVoice, hitBox());
 		if(m_section >= 0 && !m_machines)
 		{
@@ -1536,6 +1613,9 @@ namespace elektron::drums
 					v25(1));
 			}
 		}
+
+		if(m_showLocks)
+			m_locks.draw(_p);
 
 		drawSteps(_p);
 

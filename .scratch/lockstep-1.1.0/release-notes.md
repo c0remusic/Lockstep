@@ -4,6 +4,7 @@ Lockstep 1.1 takes your patterns out as MIDI and WAV, undoes your edits, and com
 
 ## New
 
+- **Locks in rows.** Click "locks" on the Track or the Pattern page to see every value a Track locks, step by step, and draw in it with the mouse.
 - **Export.** A pattern or a single Track as MIDI, and a Track as WAV, over 1, 2, 4 or 8 passes. Save the file, or drag it into your DAW.
 - **Notes out.** With "notes out" on in the Menu, the sequencer's notes reach your DAW as they play.
 - **Undo and redo.** The last 100 edits: steps, chain, knobs, machines, samples, Track sounds and Kits.

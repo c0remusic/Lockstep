@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lockstep: a Track's Locks on the Pattern page</title>
+<style>
+/* The editor's screen at 1920 x 1008, on its own capture for what does not change (the top bar, the head, the pads) */
+@font-face { font-family: Barlow; font-weight: 500; src: url("../../source/elektron/edDrumsPlugin/resources/lockstep/fonts/BarlowSemiCondensed-Medium.ttf"); }
+@font-face { font-family: Barlow; font-weight: 600; src: url("../../source/elektron/edDrumsPlugin/resources/lockstep/fonts/BarlowSemiCondensed-SemiBold.ttf"); }
+:root { --ink: #F2F2EE; --mid: #8C8C88; --low: #4a4a48; --blue: #2F7BFF; --orange: #FF6A1A; --magenta: #E040FB; --green: #19D46E; --lock: #F2483C; }
+body { margin: 0; background: #000; font: 500 17px/20px Barlow; color: var(--ink); user-select: none; }
+#screen { position: relative; width: 1920px; height: 1008px; overflow: hidden; background: #000; }
+#screen > * { position: absolute; }
+.cap { background: url("../../docs/images/lockstep-pattern.png"); width: 1920px; left: 0; }
+.w { cursor: pointer; white-space: nowrap; }
+.m { color: var(--mid); }
+.on { text-decoration: underline; text-underline-offset: 5px; }
+.lane { left: 0; width: 1920px; height: 104px; }
+.lane > * { position: absolute; }
+.name { left: 32px; top: 24px; white-space: nowrap; line-height: 25px; }
+.name b { font-weight: 600; font-size: 19px; color: var(--c); margin-right: 10px; }
+.x { left: 1853px; top: 27px; }
+.cell { top: 0; width: 91px; height: 92px; background: #0d0d0d; border-radius: 3px; overflow: hidden; cursor: ns-resize; }
+.cell.trig { background: #1b1b1a; }
+.cell i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--c); }
+.cell u { position: absolute; left: 0; right: 0; height: 2px; background: #565653; }
+.cell:not(.trig) u { background: #2b2b2a; }
+.cell span { position: absolute; left: 8px; top: 5px; font-weight: 600; font-size: 19px; color: var(--ink); text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.step { top: 163px; width: 89px; height: 32px; border: 1px solid #4a4a48; border-radius: 4px; background: #000; }
+.step.trig { background: var(--ink); border-color: var(--ink); }
+.step em { position: absolute; top: 24px; height: 4px; width: 13px; }
+.step.play { box-shadow: 0 3px 0 var(--green); }
+.col { top: 232px; }
+.col h4 { font: 600 19px/24px Barlow; margin: 0 0 12px; }
+.col div { font-size: 19px; line-height: 34px; cursor: pointer; white-space: nowrap; }
+.col .has { color: var(--c); }
+</style>
+</head>
+<body>
+<div id="screen"></div>
+<script>
+const X = n => 178 + n * 98.25, screen_ = document.getElementById("screen");
+const C = {voice: "var(--blue)", filter: "var(--orange)", amp: "var(--orange)", sends: "var(--magenta)"};
+const trigs = [0, 3, 6, 10, 12, 14];
+// A parameter: its section, its name, the Track's value 0-127, how a value is written, its Locks by step
+const pct = v => Math.round(v / 1.27) + " %", num = v => String(Math.round(v));
+const db = v => v < 1 ? "-inf" : (20 * Math.log10(v / 127) * 1.6).toFixed(1);
+const lanes = [
+	{s: "voice", n: "decay", v: 46, f: num, l: {0: 70, 3: 34, 6: 52, 10: 96, 14: 24}},
+	{s: "voice", n: "pitch", v: 60, f: v => ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"][Math.round(v) % 12] + Math.floor(v / 12 - 1), l: {6: 63, 12: 55, 14: 67}},
+	{s: "filter", n: "cutoff", v: 0, f: num, l: {0: 14, 3: 30, 6: 48, 10: 72, 12: 90, 14: 110}},
+	{s: "sends", n: "reverb", v: 0, f: db, l: {10: 40, 14: 84}}];
+const menu = {voice: ["pitch","decay","sweep","sweep time","hold","noise","tone","drive","vel amt"], layer: ["level","tune","start","length"],
+	filter: ["cutoff","reso","key track","width","env amt","delay","attack","decay","sustain","release"], amp: ["level","pan","accent","humanize"],
+	eq: ["peak freq","peak gain"], "drive 1": ["amount","mix"], "drive 2": ["amount","mix"], sends: ["delay","reverb","chorus","phaser"], "lfo 1": ["depth","rate"], "lfo 2": ["depth","rate"]};
+const hue = s => C[s] || (s === "layer" ? "var(--blue)" : s === "eq" ? "var(--orange)" : s[0] === "d" ? "var(--magenta)" : "var(--green)");
+let adding = location.hash === "#add";
+
+function el(cls, style, html, parent = screen_)
+{
+	const e = document.createElement("div");
+	e.className = cls;
+	e.style.cssText = style;
+	e.innerHTML = html || "";
+	parent.append(e);
+	return e;
+}
+
+function draw()
+{
+	screen_.innerHTML = "";
+	el("cap", "top:0;height:200px");
+	el("cap", "top:790px;height:218px;background-position:0 -790px");
+	el("w on", "left:968px;top:77px;font-weight:600", "locks " + lanes.length);
+	el("w", "left:19px;top:133px;font-weight:600;background:#000", "‹ &nbsp; ›");
+	el("", "left:19px;top:212px;height:556px;width:4px;background:#EBDDBE");
+	const add = el("w" + (adding ? " on" : ""), "left:32px;top:745px;font-weight:600;font-size:19px", adding ? "back" : "+ lock");
+	add.onclick = () => { adding = !adding; draw(); };
+	if(adding)
+	{
+		Object.entries(menu).forEach(([s, names], k) =>
+		{
+			const c = el("col", "left:" + (178 + k * 170) + "px;--c:" + hue(s), "<h4>" + s.toUpperCase() + "</h4>");
+			for(const n of names)
+			{
+				const has = lanes.find(l => l.s === s && l.n === n);
+				el(has ? "has" : "", "", n, c).onclick = () =>
+				{
+					if(!has)
+						lanes.push({s, n, v: 64, f: num, l: {}});
+					adding = false;
+					draw();
+				};
+			}
+		});
+	}
+	else
+		lanes.slice(0, 5).forEach((l, k) =>
+		{
+			const row = el("lane", "top:" + (213 + k * 104) + "px;--c:" + hue(l.s));
+			el("name", "", "<b>" + l.n + "</b><br><span class=m>" + l.s + "</span> &nbsp;" + l.f(l.v), row);
+			el("x w m", "", "clear", row).onclick = () => { lanes.splice(k, 1); draw(); };
+			for(let n = 0; n < 16; ++n)
+			{
+				const held = n in l.l, v = held ? l.l[n] : l.v;
+				const c = el("cell" + (trigs.includes(n) ? " trig" : ""), "left:" + X(n) + "px", held
+					? "<i style='height:" + Math.max(3, v / 127 * 92) + "px'></i><span>" + l.f(v) + "</span>"
+					: "<u style='bottom:" + v / 127 * 90 + "px'></u>", row);
+				c.dataset.lane = k;
+				c.dataset.step = n;
+			}
+		});
+	for(let n = 0; n < 16; ++n)
+	{
+		const secs = [...new Set(lanes.filter(l => n in l.l).map(l => hue(l.s)))];
+		el("step" + (trigs.includes(n) ? " trig" : "") + (n === 7 ? " play" : ""), "left:" + X(n) + "px",
+			secs.map((c, i) => "<em style='left:" + (7 + i * 17) + "px;background:" + c + "'></em>").join(""));
+	}
+}
+
+// A drag draws values from the step it began on to those it crosses
+let dragging = -1;
+function put(e)
+{
+	const lane = lanes[dragging], r = screen_.querySelectorAll(".lane")[dragging].getBoundingClientRect();
+	const n = Math.floor((e.clientX - 178) / 98.25);
+	if(n >= 0 && n < 16)
+		lane.l[n] = Math.min(127, Math.max(0, (r.top + 92 - e.clientY) / 92 * 127));
+	draw();
+}
+addEventListener("mousedown", e => { const c = e.target.closest(".cell"); if(c && e.detail < 2) { dragging = +c.dataset.lane; put(e); } });
+addEventListener("mousemove", e => dragging >= 0 && put(e));
+addEventListener("mouseup", () => dragging = -1);
+addEventListener("dblclick", e => { const c = e.target.closest(".cell"); if(c) { delete lanes[c.dataset.lane].l[c.dataset.step]; draw(); } });
+draw();
+</script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 #include <array>
 #include <memory>
 
+#include "edDrumsEditorLocks.h"
 #include "edDrumsEditorPageHost.h"
 #include "edDrumsSequencer.h"
 
@@ -20,7 +21,7 @@ namespace elektron::drums
 		// accent, slide
 		static constexpr int StepValues = 10;
 
-		explicit PatternPage(PageHost& _host) : m_host(_host) {}
+		PatternPage(PageHost& _host, LocksView& _locks) : m_host(_host), m_locks(_locks) {}
 
 		// The list in the rows' place: shut, open (a click asks for a pattern), open from the chain's + (a click adds
 		// one to the chain)
@@ -28,6 +29,7 @@ namespace elektron::drums
 
 		// The list shown and the chain's length place the hits
 		juce::String key() const override;
+		juce::String contentKey() const override;
 		void build() override;
 		void draw(ui::Painter& _p) override;
 
@@ -60,6 +62,12 @@ namespace elektron::drums
 		juce::Rectangle<int> chainPlusArea() const;
 		List list() const { return m_list; }
 		void shutList() { m_list = List::Shut; }
+		// The Track selected's row alone, its Locks step by step under it, which the head's LOCKS opens and shuts;
+		// the arrows over its number (-1, 1) then show the Track before or after
+		void showLocks(bool _open);
+		bool locksShown() const { return m_showLocks; }
+		juce::Rectangle<int> locksArea() const;
+		juce::Rectangle<int> trackArrowArea(int _step) const;
 
 	private:
 		// A press on the rows: the right button's (choosing), what it sets the steps to, where it last set one
@@ -70,6 +78,10 @@ namespace elektron::drums
 		};
 		void buildHead();
 		void buildRows();
+		void buildLocks();
+		// The row Track _track is drawn on: the first while its Locks show, no other then shown
+		int rowOf(int _track) const { return m_showLocks ? 0 : _track; }
+		bool rowShown(int _track) const { return !m_showLocks || _track == m_host.track(); }
 		void buildStep();
 		void buildPattern();
 		void buildList();
@@ -79,6 +91,7 @@ namespace elektron::drums
 		void drawList(ui::Painter& _p);
 		void drawChain(ui::Painter& _p);
 		void drawRows(ui::Painter& _p);
+		void drawLocks(ui::Painter& _p);
 		void drawStep(ui::Painter& _p);
 		// The step under _mm on the rows (Track, step of the page shown), -1 off them
 		std::pair<int, int> cellAt(juce::Point<float> _mm) const;
@@ -112,6 +125,8 @@ namespace elektron::drums
 		void changeEntry(int _i, const std::function<void(ChainEntry&)>& _change);
 
 		PageHost& m_host;
+		LocksView& m_locks;
+		bool m_showLocks = false;	// locksShown()
 		Paint m_paint;
 		int m_dragFrom = 0;		// a number's value at the press of its drag
 		List m_list = List::Shut;

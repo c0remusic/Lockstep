@@ -757,6 +757,15 @@ namespace elektron::drums::ui
 		return juce::roundToInt(parameter->convertFrom0to1(_normalised) - parameter->getNormalisableRange().start);
 	}
 
+	std::pair<float, float> Cell::range() const
+	{
+		// PITCH stops at the machine's bound (ticket 39: SOPHIE's and VINTAGE's 24 semitones about C4)
+		if(format != Format::Pitch || !bound)
+			return {0.0f, 1.0f};
+		return {parameter->convertTo0to1(static_cast<float>(60 - bound)),
+			parameter->convertTo0to1(static_cast<float>(60 + bound))};
+	}
+
 	juce::String Cell::valueText(const float _normalised) const
 	{
 		if(!parameter)

@@ -40,6 +40,24 @@ namespace elektron::drums::screen
 		c.section = _section;
 		return c;
 	}
+	// A value a page lays out as a cell in _r
+	inline ui::Cell cellOf(const ui::SoundItem& _item, const juce::Rectangle<float> _r)
+	{
+		ui::Cell c = cellOf(_item.parameter, _item.name, _r.getX(), _r.getY(), _r.getWidth(), ui::hue::k, _item.section);
+		c.h = _r.getHeight();
+		c.icon = _item.icon;
+		c.visible = _item.visible;
+		c.off = _item.off;
+		c.dim = _item.dim;
+		c.labels = _item.labels;
+		c.format = _item.format;
+		c.shift = _item.shift;
+		c.tune = _item.tune;
+		c.tuneTo = _item.tuneTo;
+		c.tuneReference = _item.tuneReference;
+		c.bound = _item.bound;
+		return c;
+	}
 	// A parameter's choice, its plain value rounded
 	inline int choiceOf(const juce::RangedAudioParameter& _p)
 	{

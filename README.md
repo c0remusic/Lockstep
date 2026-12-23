@@ -16,6 +16,11 @@ values glide to those of the next hit.
 
 ![Steps 1 and 11 chosen on Track 1: its decay locked at 70, in red, and the dashes of the Locks on step 1](docs/images/readme-locks.png)
 
+Click **locks** on the Track or the Pattern page to see a Track's Locks in rows, one per value. You can draw in a row
+with the mouse, and **+ lock** adds one for another value.
+
+![Track 1's Locks in rows: its decay, its cutoff and its reverb send, with a cell for each step](docs/images/readme-lanes.png)
+
 ## Sequencer
 
 There are 128 patterns. Each Track has 1 to 64 steps and its own speed, so Tracks can loop at different lengths. A step

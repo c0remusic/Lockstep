@@ -517,22 +517,10 @@ namespace elektron::drums
 	int Editor::addSoundCell(const SoundItem& _item, const Look _look, const juce::Rectangle<float> _r,
 		const juce::Colour _accent, const int _px)
 	{
-		Cell c = cellOf(_item.parameter, _item.name, _r.getX(), _r.getY(), _r.getWidth(), hue::k, _item.section);
-		c.h = _r.getHeight();
+		Cell c = cellOf(_item, _r);
 		c.look = _look;
 		c.accent = _accent;
-		c.icon = _item.icon;
 		c.px = _px;
-		c.visible = _item.visible;
-		c.off = _item.off;
-		c.dim = _item.dim;
-		c.labels = _item.labels;
-		c.format = _item.format;
-		c.shift = _item.shift;
-		c.tune = _item.tune;
-		c.tuneTo = _item.tuneTo;
-		c.tuneReference = _item.tuneReference;
-		c.bound = _item.bound;
 		return addCell(c);
 	}
 

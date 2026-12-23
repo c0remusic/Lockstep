@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 
+#include "edDrumsEditorLocks.h"
 #include "edDrumsEditorPageHost.h"
 
 // The Track page (tickets 02 and 03 of .scratch/lockstep-v25, mockup v25-four-pages.html's render() and trackPad()):
@@ -21,19 +22,25 @@ namespace elektron::drums
 		static constexpr int Sections = 9;
 		using SoundItem = ui::SoundItem;
 
-		explicit TrackPage(PageHost& _host) : m_host(_host) {}
+		TrackPage(PageHost& _host, LocksView& _locks) : m_host(_host), m_locks(_locks) {}
 
 		// Section _section's focus at its page _page (the voice's first pages Machine 1-24's, eight a page), -1 the
 		// tiles; the machine list in their place, or not. The state alone, the host lays out
 		void show(int _section, int _page);
 		void showMachines(bool _open);
 		bool machinesShown() const { return m_machines; }
+		// The Track's Locks step by step in the tiles' place, which the head's LOCKS opens and shuts
+		void showLocks(bool _open);
+		bool locksShown() const { return m_showLocks; }
 		int section() const { return m_section; }
 		// The page of the focus shown (machinePage: the voice's Machine page, 0-2)
 		int machinePage() const { return m_page; }
 		// A section's focus pages of eight, the voice's Machine pages
 		int pages(int _section) const;
 		int machinePages() const;
+		// A section's values in their order, each its parameter, its name, its drawing, whether shown and greyed;
+		// what the tiles, the focus and the Locks lay out
+		std::vector<SoundItem> soundItems(int _section) const;
 
 		// What of its state the layout depends on (the editor's layoutKey); its cells and areas, its drawing
 		juce::String key() const override;
@@ -59,6 +66,8 @@ namespace elektron::drums
 		// same, the right button choosing it for Locks; the head's page of steps _page (0-3), DOUBLE
 		juce::Rectangle<int> stepArea(int _i) const;
 		juce::Rectangle<int> stepPageArea(int _page) const;
+		juce::Rectangle<int> locksArea() const;		// the head's LOCKS; the view's title, the way back
+		juce::Rectangle<int> locksTitleArea() const;
 		// LOCK SAMPLE at the foot of the focus shown (the Sampler's voice, the layer), empty where it is not there
 		juce::Rectangle<int> lockSampleArea() const;
 		juce::Rectangle<int> doubleArea() const;
@@ -80,9 +89,6 @@ namespace elektron::drums
 		juce::Rectangle<int> sliceGridArea() const;	// its GRID in MODE SLICE (ticket 12 of the v2 map)
 
 	private:
-		// A section's values in their order, each its parameter, its name, its drawing, whether shown and greyed;
-		// what the tiles and the focus lay out
-		std::vector<SoundItem> soundItems(int _section) const;
 		// A tile's own: its kind (the type it plays, -1 none), its choices (the lists), its values (in their slots, a
 		// hidden one keeping its own); _drive the drive section's tile, -1 another
 		struct TileItems
@@ -97,6 +103,8 @@ namespace elektron::drums
 		void buildHead();
 		void buildTiles();
 		void buildFocus();
+		void buildLocks();
+		bool tilesShown() const { return m_section < 0 && !m_machines && !m_showLocks; }
 		void buildMachines();
 		void buildPads();
 		void buildSteps();
@@ -135,9 +143,11 @@ namespace elektron::drums
 		}
 
 		PageHost& m_host;
+		LocksView& m_locks;
 		int m_section = -1;		// section()
 		int m_page = 0;			// machinePage()
 		bool m_machines = false;	// machinesShown()
+		bool m_showLocks = false;	// locksShown()
 		int m_sliceMark = -1;	// the slice mark the press in VOICE's picture holds, -1 for none
 		// A press on the steps: the right button's (choosing for Locks), what it sets the steps to, the last it set
 		struct StepPaint

@@ -50,7 +50,9 @@ usage.)
   - chaîne : clic droit sur CHAIN, empty ; une entrée glissée sur une autre s'y place, glissée hors de la ligne quitte
     la chaîne (fonction de l'onglet Patterns de Seq, oubliée dans l'inventaire ci-dessus) ;
   - lanes de Lock, VEL/ACCENT/SLIDE pas à pas, vue Overview et ses couleurs de Track : pas refaits (couverts par
-    les pas choisis, STEP, les rangées de Pattern et COLOR de Track).
+    les pas choisis, STEP, les rangées de Pattern et COLOR de Track). Les lanes de Lock sont revenues pour la 1.1.0,
+    à la demande de l'utilisateur : LOCKS sur Track et sur Pattern (edDrumsEditorLocks, maquettes locks-*.html de
+    .scratch/lockstep-1.1.0).
 - Seq retirée avec son fichier, et ce que seule elle montrait : la colonne de mots à droite (rows/seq), les 16
   colonnes de Track sous l'écran (touches de pas, bandes de Lock, mots de page, FOLLOW). Le pas de page ne suit plus
   la tête de lecture (FOLLOW parti). Lâcher un sample sur une bande de Lock n'existe plus : LOCK SAMPLE le remplace.

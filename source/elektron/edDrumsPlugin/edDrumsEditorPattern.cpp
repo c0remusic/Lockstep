@@ -82,6 +82,18 @@ namespace elektron::drums
 			return wordHitV25(vx(colX(11) + 20), vy(HeadBase), Painter::widthV25("double all", 13, 600), 13);
 		}
 
+		// LOCKS, after NEXT's pattern, as wide as its longest; the lanes under the Track's row, five 86 apart, + LOCK
+		// under them; the arrows over the Track's number
+		juce::Rectangle<float> locksBox()
+		{
+			return wordHitV25(vx(colX(6) + 70), vy(HeadBase), Painter::widthV25("locks 88", 13, 600), 13);
+		}
+		constexpr float LanesY = 177, LaneH = 76, LanePitch = 86, LanesAdd = 632;
+		juce::Rectangle<float> trackArrowBox(const int _step)
+		{
+			return wordHitV25(vx(_step < 0 ? M + 6 : M + 24), vy(126), Painter::widthV25("<", 22, 500), 22);
+		}
+
 		// The head's pattern (renderPattern()): its bank's box, its arrows, its name (the list), what can be done to it
 		juce::Rectangle<float> bankBox() { return {vx(M), vy(64), v25(24), v25(18)}; }
 		juce::Rectangle<float> arrowBox(const int _step)
@@ -166,17 +178,17 @@ namespace elektron::drums
 		juce::String signedText(const int _v) { return (_v > 0 ? "+" : "") + juce::String(_v); }
 	}
 
-	juce::Rectangle<int> PatternPage::numberArea(const int _track) const { return m_host.toPx(numberBox(_track)); }
-	juce::Rectangle<int> PatternPage::nameArea(const int _track) const { return m_host.toPx(nameBox(_track)); }
-	juce::Rectangle<int> PatternPage::muteArea(const int _track) const { return m_host.toPx(muteSoloBox(_track, 0)); }
-	juce::Rectangle<int> PatternPage::soloArea(const int _track) const { return m_host.toPx(muteSoloBox(_track, 1)); }
+	juce::Rectangle<int> PatternPage::numberArea(const int _track) const { return m_host.toPx(numberBox(rowOf(_track))); }
+	juce::Rectangle<int> PatternPage::nameArea(const int _track) const { return m_host.toPx(nameBox(rowOf(_track))); }
+	juce::Rectangle<int> PatternPage::muteArea(const int _track) const { return m_host.toPx(muteSoloBox(rowOf(_track), 0)); }
+	juce::Rectangle<int> PatternPage::soloArea(const int _track) const { return m_host.toPx(muteSoloBox(rowOf(_track), 1)); }
 	juce::Rectangle<int> PatternPage::stepArea(const int _track, const int _i) const
 	{
-		return m_host.toPx(cellBox(_track, _i));
+		return m_host.toPx(cellBox(rowOf(_track), _i));
 	}
-	juce::Rectangle<int> PatternPage::lengthArea(const int _track) const { return m_host.toPx(lengthBox(_track)); }
-	juce::Rectangle<int> PatternPage::doubleArea(const int _track) const { return m_host.toPx(doubleBox(_track)); }
-	juce::Rectangle<int> PatternPage::scaleArea(const int _track) const { return m_host.toPx(scaleBox(_track)); }
+	juce::Rectangle<int> PatternPage::lengthArea(const int _track) const { return m_host.toPx(lengthBox(rowOf(_track))); }
+	juce::Rectangle<int> PatternPage::doubleArea(const int _track) const { return m_host.toPx(doubleBox(rowOf(_track))); }
+	juce::Rectangle<int> PatternPage::scaleArea(const int _track) const { return m_host.toPx(scaleBox(rowOf(_track))); }
 	juce::Rectangle<int> PatternPage::swingArea() const { return m_host.toPx(swingBox()); }
 	juce::Rectangle<int> PatternPage::patternLengthArea() const { return m_host.toPx(lengthWordBox()); }
 	juce::Rectangle<int> PatternPage::doubleAllArea() const { return m_host.toPx(doubleAllBox()); }
@@ -199,6 +211,20 @@ namespace elektron::drums
 	juce::Rectangle<int> PatternPage::chainPlusArea() const
 	{
 		return m_host.toPx(plusBox(processor().sequencer().chainLength()));
+	}
+
+	juce::Rectangle<int> PatternPage::locksArea() const { return m_host.toPx(locksBox()); }
+	juce::Rectangle<int> PatternPage::trackArrowArea(const int _step) const
+	{
+		return m_showLocks ? m_host.toPx(trackArrowBox(_step)) : juce::Rectangle<int>();
+	}
+
+	void PatternPage::showLocks(const bool _open)
+	{
+		if(_open)
+			m_locks.open();
+		m_showLocks = _open;
+		m_list = List::Shut;
 	}
 
 	int PatternPage::asked() const
@@ -344,8 +370,13 @@ namespace elektron::drums
 	juce::String PatternPage::key() const
 	{
 		// The head's actions follow the name of the pattern playing
-		return juce::String(static_cast<int>(m_list)) + "/" + juce::String(processor().sequencer().chainLength()) + "/"
+		return juce::String(static_cast<int>(m_list)) + (m_showLocks ? "l/" : "/") + juce::String(processor().sequencer().chainLength()) + "/"
 			+ juce::String(processor().currentPattern());
+	}
+
+	juce::String PatternPage::contentKey() const
+	{
+		return m_locks.contentKey();
 	}
 
 	void PatternPage::build()
@@ -356,7 +387,11 @@ namespace elektron::drums
 		buildHead();
 		buildPattern();
 		if(m_list == List::Shut)
+		{
 			buildRows();
+			if(m_showLocks)
+				buildLocks();
+		}
 		else
 			buildList();
 		buildStep();
@@ -438,6 +473,14 @@ namespace elektron::drums
 			};
 			m_host.addHit(std::move(all));
 		}
+		{
+			Hit locks;
+			locks.r = locksBox();
+			locks.keepsLocks = true;
+			// From the list, which covers them, it shows them
+			locks.click = [this] { showLocks(!m_showLocks || m_list != List::Shut); };
+			m_host.addHit(std::move(locks));
+		}
 		m_host.watch({vx(colX(5)), vy(HeadBase - 16), vx(1584) - vx(colX(5)), v25(24)}, [this]
 		{
 			const auto& p = m_host.pattern();
@@ -453,7 +496,7 @@ namespace elektron::drums
 	{
 		const int t = juce::jlimit(0, 15, static_cast<int>(std::floor((_mm.y - vy(RowsY)) / v25(RowPitch))));
 		const int i = juce::jlimit(0, 15, static_cast<int>(std::floor((_mm.x - vx(pstepX(0))) / v25(PW + 6))));
-		return {t, i};
+		return {m_showLocks ? m_host.track() : t, i};
 	}
 
 	void PatternPage::paint(const int _track, const int _step)
@@ -470,7 +513,7 @@ namespace elektron::drums
 		// the same, the right button chooses steps (on any Tracks) and a drag several, or releases them
 		{
 			Hit rows;
-			rows.r = rowStepsBox(0).getUnion(rowStepsBox(15));
+			rows.r = rowStepsBox(0).getUnion(rowStepsBox(rowOf(15)));
 			rows.keepsLocks = true;
 			rows.right = true;
 			rows.press = [this]
@@ -494,10 +537,13 @@ namespace elektron::drums
 		}
 		for(int t = 0; t < SeqTracks; ++t)
 		{
+			if(!rowShown(t))
+				continue;
+			const int row = rowOf(t);
 			// Its number shows it on the Track page, its name selects it; its length dragged, DOUBLE on the Track
 			// selected, its scale a click to the next
 			Hit number;
-			number.r = numberBox(t);
+			number.r = numberBox(row);
 			number.keepsLocks = true;
 			number.right = true;
 			number.press = [this, t, r = number.r]
@@ -513,13 +559,13 @@ namespace elektron::drums
 			m_host.addHit(std::move(number));
 			// ... and dragged it is the Track's MIDI file
 			Hit name;
-			name.r = nameBox(t);
+			name.r = nameBox(row);
 			name.click = [this, t] { m_host.showTrack(t); };
 			m_host.addFileHit(std::move(name), PageHost::Export::Midi, t);
 			for(int which = 0; which < 2; ++which)
 			{
 				Hit box;
-				box.r = muteSoloBox(t, which);
+				box.r = muteSoloBox(row, which);
 				box.keepsLocks = true;
 				box.click = [this, t, which]
 				{
@@ -534,7 +580,7 @@ namespace elektron::drums
 				m_host.addHit(std::move(box));
 			}
 			Hit length;
-			length.r = lengthBox(t);
+			length.r = lengthBox(row);
 			dragNumber(length, [this, t] { return m_host.pattern().trackLength[static_cast<size_t>(t)]; },
 				[this, t](const int _v)
 				{
@@ -544,7 +590,7 @@ namespace elektron::drums
 			if(t == m_host.track())
 			{
 				Hit twice;
-				twice.r = doubleBox(t);
+				twice.r = doubleBox(row);
 				twice.keepsLocks = true;
 				twice.click = [this, t]
 				{
@@ -553,7 +599,7 @@ namespace elektron::drums
 				m_host.addHit(std::move(twice));
 			}
 			Hit scale;
-			scale.r = scaleBox(t);
+			scale.r = scaleBox(row);
 			scale.keepsLocks = true;
 			scale.click = [this, t]
 			{
@@ -567,7 +613,7 @@ namespace elektron::drums
 
 			// What a row shows that changes without a layout: its colour and machine, whether it sounds; its steps,
 			// their marks and Locks, the step playing (its green line under the row); its length and scale
-			m_host.watch(rowHeadBox(t),
+			m_host.watch(rowHeadBox(row),
 				[this, t, machine = m_host.trackParameter("machine", t)]
 				{
 					const auto& s = processor().sequencer();
@@ -575,7 +621,7 @@ namespace elektron::drums
 						static_cast<uint64_t>(choiceOf(*machine))),
 						(s.mute(t) ? 1u : 0u) | (s.solo(t) ? 2u : 0u) | (quiet(s, t) ? 4u : 0u));
 				});
-			m_host.watch(rowStepsBox(t).withHeight(v25(RowH + 4)).expanded(v25(1), 0), [this, t]
+			m_host.watch(rowStepsBox(row).withHeight(v25(RowH + 4)).expanded(v25(1), 0), [this, t]
 			{
 				const auto& p = m_host.pattern();
 				const int page = m_host.stepPage(), length = p.trackLength[static_cast<size_t>(t)];
@@ -588,13 +634,33 @@ namespace elektron::drums
 				}
 				return h;
 			});
-			m_host.watch(lengthBox(t).getUnion(scaleBox(t)).getUnion(doubleBox(t)), [this, t]
+			m_host.watch(lengthBox(row).getUnion(scaleBox(row)).getUnion(doubleBox(row)), [this, t]
 			{
 				const auto& p = m_host.pattern();
 				return mix(static_cast<uint64_t>(p.trackLength[static_cast<size_t>(t)]),
 					static_cast<uint64_t>(p.trackScale[static_cast<size_t>(t)]));
 			});
 		}
+	}
+
+	void PatternPage::buildLocks()
+	{
+		for(const int step : {-1, 1})
+		{
+			Hit arrow;
+			arrow.r = trackArrowBox(step);
+			arrow.click = [this, step] { m_host.showTrack((m_host.track() + step + SeqTracks) % SeqTracks); };
+			m_host.addHit(std::move(arrow));
+		}
+		LocksView::Place place;
+		place.cell = {vx(pstepX(0)), vy(LanesY), v25(PW), v25(LaneH)};
+		place.stepPitch = v25(PW + 6);
+		place.lanePitch = v25(LanePitch);
+		place.name = {vx(M + 10), vy(LanesY + 34)};
+		place.beside = true;
+		place.clearX = vx(colX(11) + 76);
+		place.add = {vx(M + 10), vy(LanesAdd)};
+		m_locks.build(place);
 	}
 
 	int PatternPage::stepValue(const int _v, const Step& _s) const
@@ -775,7 +841,11 @@ namespace elektron::drums
 		drawHead(_p);
 		drawPattern(_p);
 		if(m_list == List::Shut)
+		{
 			drawRows(_p);
+			if(m_showLocks)
+				drawLocks(_p);
+		}
 		else
 			drawList(_p);
 		drawStep(_p);
@@ -1190,6 +1260,14 @@ namespace elektron::drums
 		_p.textV25(vx(colX(11) + 20), vy(HeadBase), "double all", 13, 2 * shortest <= SeqSteps ? look::mid : look::low,
 			600);
 
+		// LOCKS and how many values the Track selected locks, underlined while they show
+		{
+			const auto word = m_locks.word();
+			_p.textV25(vx(colX(6) + 70), vy(HeadBase), word, 13, look::ink, 600);
+			if(m_showLocks && m_list == List::Shut)
+				_p.rect(vx(colX(6) + 70), vy(HeadBase + 3), Painter::widthV25(word, 13, 600), v25(1), look::ink);
+		}
+
 		// The steps' numbers on a band per beat of four, centred over their column; the last column's titles: the rows'
 		if(m_list != List::Shut)
 			return;
@@ -1204,6 +1282,16 @@ namespace elektron::drums
 		_p.textV25(vx(colX(11) + 76), vy(124), "scale", 12, look::mid);
 	}
 
+	void PatternPage::drawLocks(Painter& _p)
+	{
+		// The Track's arrows over its number, its colour down its lanes
+		_p.textV25(vx(M + 6), vy(126), juce::String::fromUTF8("\xe2\x80\xb9"), 22, look::mid);
+		_p.textV25(vx(M + 24), vy(126), juce::String::fromUTF8("\xe2\x80\xba"), 22, look::mid);
+		_p.rect(vx(M), vy(LanesY), v25(3), v25(LanesAdd + 4 - LanesY),
+			trackHue(processor().trackColour(m_host.track())).c[0]);
+		m_locks.draw(_p);
+	}
+
 	void PatternPage::drawRows(Painter& _p)
 	{
 		// Each Track: its colour, full for the Track selected, its number and name; its steps as the Track page's (a
@@ -1215,21 +1303,24 @@ namespace elektron::drums
 		const auto& seq = processor().sequencer();
 		for(int t = 0; t < SeqTracks; ++t)
 		{
-			const float y = rowY(t);
+			if(!rowShown(t))
+				continue;
+			const int row = rowOf(t);
+			const float y = rowY(row);
 			const bool selected = t == m_host.track();
 			const int length = p.trackLength[static_cast<size_t>(t)], playing = processor().playingStep(t);
-			if(!_p.misses(rowHeadBox(t)))
+			if(!_p.misses(rowHeadBox(row)))
 			{
 				_p.rect(vx(M), vy(y), v25(3), v25(RowH),
 					trackHue(processor().trackColour(t)).c[0].withAlpha(selected ? 1.0f : 0.45f));
 				const auto ink = quiet(seq, t) ? look::low : selected ? look::ink : look::mid;
 				_p.textV25(vx(M + 10), vy(y + 18), juce::String(t + 1), 14, ink, 600);
-				_p.textV25(vx(M + 32), vy(y + 18), fit(sentence(m_host.machineName(t)), 12, nameBox(t).getWidth()), 12,
+				_p.textV25(vx(M + 32), vy(y + 18), fit(sentence(m_host.machineName(t)), 12, nameBox(row).getWidth()), 12,
 					ink);
 				// M and S, on their box where on
 				for(int which = 0; which < 2; ++which)
 				{
-					const auto b = muteSoloBox(t, which).reduced(v25(1), v25(5));
+					const auto b = muteSoloBox(row, which).reduced(v25(1), v25(5));
 					const bool on = which ? seq.solo(t) : seq.mute(t);
 					if(on)
 						_p.rect(b.getX(), b.getY(), b.getWidth(), b.getHeight(), look::ink, v25(2));
@@ -1240,7 +1331,7 @@ namespace elektron::drums
 			for(int i = 0; i < 16; ++i)
 			{
 				const int n = m_host.stepPage() * 16 + i;
-				const auto b = cellBox(t, i);
+				const auto b = cellBox(row, i);
 				if(_p.misses(b.withHeight(v25(RowH + 4))))
 					continue;
 				const auto& s = p.step(t, n);

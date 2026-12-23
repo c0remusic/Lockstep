@@ -249,6 +249,8 @@ namespace elektron::drums::ui
 		int indexOf(float _normalised) const;
 		float normalised() const { return parameter ? parameter->getValue() : 0.0f; }
 		juce::String valueText(float _normalised) const;
+		// The normalised values it takes: Pitch stops at its bound
+		std::pair<float, float> range() const;
 		// Where it takes the mouse and what it paints. Cell and Plain: x, y the name's top left. Field: y the baseline.
 		// Title: x the right edge, y the block's top. The others: their box
 		juce::Rectangle<float> area() const
