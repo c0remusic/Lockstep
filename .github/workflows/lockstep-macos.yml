@@ -62,7 +62,15 @@ jobs:
 
       - name: Test on Apple Silicon
         if: ${{ !cancelled() }}
-        run: ctest --test-dir build -R "^($(echo $TESTS | tr ' ' '|'))$" --no-tests=error --output-on-failure
+        # The tests that bound the audio thread's wall-clock time run once more if they fail, as in the Windows gate: the
+        # runner is shared
+        run: |
+          timing="edDrumsLayerTest|edDrumsSampleLockTest|edDrumsVintageTest"
+          failed=0
+          ctest --test-dir build -R "^($(echo $TESTS | tr ' ' '|'))$" -E "^(${timing})$" --no-tests=error \
+            --output-on-failure || failed=1
+          ctest --test-dir build -R "^(${timing})$" --repeat until-pass:2 --no-tests=error --output-on-failure || failed=1
+          exit "${failed}"
 
       - name: Test the Intel half, under Rosetta
         if: ${{ !cancelled() }}

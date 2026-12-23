@@ -1218,7 +1218,19 @@ namespace
 		editor.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
 		check(!rows.locksShown() && editor.track() == 1, "Escape brings the rows back");
 
-		// A sample's lane: a click shows the Library for that step, which comes back to the page that asked
+		// A sample's lane: a click shows the Library for that step, which comes back to the page that asked. The sample
+		// is the test's own: without a flash image the Library lists none of the factory's
+		const auto sounds = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("edDrumsEditorLanes");
+		sounds.deleteRecursively();
+		sounds.createDirectory();
+		juce::WavAudioFormat wav;
+		writeSound(wav, sounds.getChildFile("kick.wav"), 44100, 4410);
+		auto& library = processor.sampleLibrary();
+		library.addSource(SampleLibrary::Kind::Linked, sounds);
+		const auto until = juce::Time::getMillisecondCounter() + 20000;
+		while((!library.update() || library.scanning()) && juce::Time::getMillisecondCounter() < until)
+			juce::Thread::sleep(5);
+		editor.tick();
 		editor.showTrack(0);
 		click(editor, rows.locksArea().getCentre());
 		click(editor, lanes.addArea().getCentre());
@@ -1226,7 +1238,7 @@ namespace
 		click(editor, at(SampleLayerLock, 5, 0.5f));
 		editor.tick();
 		const bool asked = editor.page() == Editor::Page::Browse && editor.pickStep() == 5;
-		if(!editor.browsePage().rowArea(0).isEmpty())
+		if(editor.browsePage().count() > 0)
 		{
 			doubleClick(editor, editor.browsePage().rowArea(0).getCentre());
 			editor.tick();
@@ -1239,6 +1251,8 @@ namespace
 		}
 		else
 			check(false, "the Library lists a sample to lock");
+		// The data folder's sources are the next tests' too
+		library.removeSource(library.indexOf(sounds));
 
 		// The tiles come back by the title, a focus shuts the lanes
 		editor.showPage(Editor::Page::Track);
