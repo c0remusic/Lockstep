@@ -1,7 +1,7 @@
 # Chorus du DT2
 
 Type: AFK puis HITL (écoute)
-Status: in-progress (port fait, écoute à venir)
+Status: done (2026-12-25)
 Assignee:
 Blocked by: 01
 
@@ -68,6 +68,6 @@ firmware) et 13 cas ajoutés à `vectors-dt2\sends` (README à jour).
   `edDrumsEditorTest` (les sept ont leur contrôle sur Wide Chorus), `edDrumsVst3HostTest` (leurs places).
 
 Points ouverts :
-- Écoute de contrôle (HITL).
+- Écoute de contrôle : faite par l'utilisateur le 2026-12-25, bon.
 - Les envois CHO DEL et CHO REV mesurés à 64 seulement ; le mot de mélange à 1 seulement.
 - Le pilote applique au bus de la reverb un × 0,5 que Lockstep n'a pas (sa reverb a sa propre loi d'envoi).

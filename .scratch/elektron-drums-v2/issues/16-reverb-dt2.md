@@ -1,7 +1,7 @@
 # Reverb du DT2
 
 Type: AFK puis HITL (écoute)
-Status: in-progress (port fait, écoute à venir)
+Status: done (2026-12-25)
 Assignee:
 Blocked by: 01
 
@@ -69,7 +69,7 @@ Mesuré (`edDrumsDt2ReverbTest`, références de `dense_refs.py` hors dépôt) :
 
 ## Points ouverts
 
-- L'écoute.
+- L'écoute : faite par l'utilisateur le 2026-12-25, bon.
 - Biais de +0,2 à +0,4 dB sous 2 kHz à 44,1 kHz, non expliqué (énergie totale égale).
 - Deux bornes tiennent à 2 % de marge (T60 0,98/1, tiers d'octave 1,47/1,5) : test déterministe, mais un changement
   d'outils pourrait les franchir sans changer le son.
